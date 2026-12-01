@@ -1,0 +1,97 @@
+import Dexie, { type EntityTable } from 'dexie'
+import { DEFAULT_CATEGORIES, DEFAULT_RULES } from './seed'
+
+export type Kind = 'expense' | 'income'
+
+export interface Category {
+  id: string
+  name: string
+  parentId: string | null
+  icon: string
+  color: string
+  order: number
+  kind: Kind
+}
+
+export interface Transaction {
+  id: string
+  /** YYYY-MM-DD (czas lokalny) */
+  date: string
+  /** kwota w groszach, zawsze dodatnia; znak wynika z `kind` */
+  amount: number
+  categoryId: string
+  note: string
+  kind: Kind
+  source: 'manual' | 'import'
+  /** 'review' = czeka na sprawdzenie po imporcie, 'ignored' = pominięty transfer */
+  status: 'ok' | 'review' | 'ignored'
+  account?: string
+  importKey?: string
+  rawDescription?: string
+  matchedRule?: string
+  suggestedAction?: 'ok' | 'ignore'
+  createdAt: number
+  updatedAt: number
+}
+
+export interface Budget {
+  /** `${month}:${categoryId}` */
+  id: string
+  /** YYYY-MM */
+  month: string
+  categoryId: string
+  /** grosze */
+  amount: number
+}
+
+export interface Rule {
+  id: string
+  pattern: string
+  categoryId: string
+  action?: 'categorize' | 'ignore'
+  createdAt: number
+}
+
+export interface Meta {
+  key: string
+  value: unknown
+}
+
+export const db = new Dexie('wydatki') as Dexie & {
+  categories: EntityTable<Category, 'id'>
+  transactions: EntityTable<Transaction, 'id'>
+  budgets: EntityTable<Budget, 'id'>
+  rules: EntityTable<Rule, 'id'>
+  meta: EntityTable<Meta, 'key'>
+}
+
+db.version(1).stores({
+  categories: 'id, parentId, kind, order',
+  transactions: 'id, date, categoryId, status, importKey, createdAt',
+  budgets: 'id, month, categoryId',
+  rules: 'id, categoryId',
+  meta: 'key',
+})
+
+db.on('populate', (tx) => {
+  tx.table('categories').bulkAdd(DEFAULT_CATEGORIES)
+  tx.table('rules').bulkAdd(DEFAULT_RULES)
+})
+
+export async function getMeta<T>(key: string): Promise<T | undefined> {
+  const row = await db.meta.get(key)
+  return row?.value as T | undefined
+}
+
+export function setMeta(key: string, value: unknown) {
+  return db.meta.put({ key, value })
+}
+
+export async function ensureDefaultRules() {
+  const seeded = await getMeta<boolean>('rulesSeeded')
+  if (seeded) return
+  if ((await db.rules.count()) === 0) {
+    await db.rules.bulkAdd(DEFAULT_RULES)
+  }
+  await setMeta('rulesSeeded', true)
+}
