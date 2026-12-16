@@ -1,4 +1,4 @@
-import type { Category, Kind, Rule } from './db'
+import type { Account, Category, Kind, Rule } from './db'
 
 const GROUP = '#c2397f'
 
@@ -95,6 +95,10 @@ const RULE_DEFS: RuleDef[] = [
   ['r-wynagrodzenie', 'wynagrodzenie', 'wynagrodzenie'],
   ['r-saveback', 'saveback', 'przychody-inne'],
   ['r-interest', 'interest payment', 'przychody-inne'],
+]
+
+export const DEFAULT_ACCOUNTS: Account[] = [
+  { id: 'acc-pln', name: 'Złoty', currency: 'PLN', icon: '💳', color: '#4b8df8', initialBalance: 0, order: 0 },
 ]
 
 export const DEFAULT_RULES: Rule[] = RULE_DEFS.map(([id, pattern, categoryId, action]) => ({

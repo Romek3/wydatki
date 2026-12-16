@@ -1,15 +1,17 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useMemo, useState } from 'react'
-import { db, getMeta, type Category, type Kind } from '../db'
+import { db, getMeta, type Category, type Currency, type Kind } from '../db'
 import { exportBackup } from '../lib/backup'
 import { useCategories } from '../lib/categories'
-import { addMonths, currentMonth, formatMonth, formatPLN, formatPlain, monthRange, parseAmount } from '../lib/format'
+import { addMonths, currentMonth, formatMoney, formatMonth, formatMonthName, formatPLN, formatPlain, monthRange, parseAmount } from '../lib/format'
+import { useI18n } from '../lib/i18n'
 import { useToast } from './Toast'
 import { CatIcon, MonthSwitcher } from './ui'
 
 const BACKUP_REMINDER_DAYS = 14
 
 function PlanInput({ month, categoryId, value, placeholder }: { month: string; categoryId: string; value?: number; placeholder?: string }) {
+  const { t } = useI18n()
   const toText = (v?: number) => (v === undefined ? '' : formatPlain(v).replace(/,00$/, ''))
   // Komponent jest montowany z key zależnym od `value`, więc stan startowy zawsze jest aktualny.
   const [str, setStr] = useState(toText(value))
@@ -30,12 +32,12 @@ function PlanInput({ month, categoryId, value, placeholder }: { month: string; c
       className="plan-input"
       inputMode="decimal"
       value={str}
-      placeholder={placeholder ?? 'plan'}
+      placeholder={placeholder ?? t.budget.planPlaceholder}
       onChange={(e) => setStr(e.target.value)}
       onBlur={commit}
       onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
       onClick={(e) => e.stopPropagation()}
-      aria-label="Plan"
+      aria-label={t.budget.planAria}
     />
   )
 }
@@ -51,11 +53,11 @@ function Progress({ spent, plan, kind }: { spent: number; plan?: number; kind: K
   )
 }
 
-function statusText(spent: number, plan: number | undefined, kind: Kind) {
-  if (!plan) return spent > 0 ? 'bez planu' : ''
+function statusText(spent: number, plan: number | undefined, kind: Kind, t: ReturnType<typeof useI18n>['t']) {
+  if (!plan) return spent > 0 ? t.budget.noPlan : ''
   const diff = plan - spent
-  if (kind === 'income') return diff > 0 ? `brakuje ${formatPLN(diff)}` : 'plan osiągnięty'
-  return diff >= 0 ? `zostało ${formatPLN(diff)}` : `ponad plan o ${formatPLN(-diff)}`
+  if (kind === 'income') return diff > 0 ? t.budget.missingAmount(formatPLN(diff)) : t.budget.planReached
+  return diff >= 0 ? t.budget.remainingAmount(formatPLN(diff)) : t.budget.overPlanAmount(formatPLN(-diff))
 }
 
 interface Line {
@@ -69,6 +71,7 @@ interface Line {
 
 export function BudgetScreen() {
   const toast = useToast()
+  const { lang, locale, t } = useI18n()
   const { tree, loaded } = useCategories()
   const [month, setMonth] = useState(currentMonth())
   const [editMode, setEditMode] = useState(false)
@@ -89,9 +92,20 @@ export function BudgetScreen() {
     return { last, needsBackup: count > 0 && stale }
   }, [])
 
-  const sections = useMemo(() => {
+  const { sections, otherCurrencies } = useMemo(() => {
     const spentBy = new Map<string, number>()
-    for (const t of txs ?? []) spentBy.set(t.categoryId, (spentBy.get(t.categoryId) ?? 0) + t.amount)
+    const otherExp = new Map<Currency, number>()
+    const otherInc = new Map<Currency, number>()
+    for (const t of txs ?? []) {
+      if (t.kind === 'transfer') continue
+      const cur = t.currency ?? 'PLN'
+      if (cur !== 'PLN') {
+        if (t.kind === 'expense') otherExp.set(cur, (otherExp.get(cur) ?? 0) + t.amount)
+        else otherInc.set(cur, (otherInc.get(cur) ?? 0) + t.amount)
+        continue
+      }
+      spentBy.set(t.categoryId, (spentBy.get(t.categoryId) ?? 0) + t.amount)
+    }
     const planBy = new Map((monthBudgets ?? []).map((b) => [b.categoryId, b.amount]))
 
     const build = (kind: Kind) => {
@@ -115,7 +129,10 @@ export function BudgetScreen() {
         plan: lines.reduce((s, l) => s + (l.plan ?? 0), 0),
       }
     }
-    return { expense: build('expense'), income: build('income') }
+    return {
+      sections: { expense: build('expense'), income: build('income') },
+      otherCurrencies: { exp: [...otherExp.entries()], inc: [...otherInc.entries()] },
+    }
   }, [txs, monthBudgets, tree])
 
   const toggle = (id: string) =>
@@ -127,10 +144,10 @@ export function BudgetScreen() {
     })
 
   const copyPrevPlan = async () => {
-    if (budgetCount > 0 && !window.confirm(`Nadpisać plan na ${formatMonth(month)} planem z ${formatMonth(prevMonth)}?`)) return
+    if (budgetCount > 0 && !window.confirm(t.budget.copyConfirm(formatMonth(month, lang), formatMonth(prevMonth, lang)))) return
     const prev = await db.budgets.where('month').equals(prevMonth).toArray()
     await db.budgets.bulkPut(prev.map((b) => ({ ...b, id: `${month}:${b.categoryId}`, month })))
-    toast(`Skopiowano plan (${prev.length} pozycji)`)
+    toast(t.budget.copiedPlan(prev.length))
   }
 
   const needsBackup = backupInfo?.needsBackup
@@ -138,7 +155,7 @@ export function BudgetScreen() {
   const { expense, income } = sections
   const balance = income.spent - expense.spent
 
-  const renderSection = (kind: Kind, title: string) => {
+  const renderSection = (kind: 'expense' | 'income', title: string) => {
     const s = sections[kind]
     return (
       <section className="card">
@@ -169,7 +186,7 @@ export function BudgetScreen() {
                         month={month}
                         categoryId={l.cat.id}
                         value={l.ownPlan}
-                        placeholder={l.childPlanSum !== undefined ? `Σ ${formatPlain(l.childPlanSum).replace(/,00$/, '')}` : 'plan'}
+                        placeholder={l.childPlanSum !== undefined ? `Σ ${formatPlain(l.childPlanSum).replace(/,00$/, '')}` : t.budget.planPlaceholder}
                       />
                     ) : (
                       <span className="budget-amount">
@@ -179,7 +196,7 @@ export function BudgetScreen() {
                     )}
                   </div>
                   {!editMode && <Progress spent={l.spent} plan={l.plan} kind={kind} />}
-                  {!editMode && <div className="budget-status">{statusText(l.spent, l.plan, kind)}</div>}
+                  {!editMode && <div className="budget-status">{statusText(l.spent, l.plan, kind, t)}</div>}
                 </div>
               </div>
               {isOpen &&
@@ -219,51 +236,63 @@ export function BudgetScreen() {
         <div className="banner">
           <span>
             {backupInfo?.last
-              ? `Ostatnia kopia zapasowa: ${new Date(backupInfo.last).toLocaleDateString('pl-PL')}`
-              : 'Nie masz jeszcze kopii zapasowej.'}
+              ? t.budget.lastBackupDate(new Date(backupInfo.last).toLocaleDateString(locale))
+              : t.budget.noBackupYet}
           </span>
-          <button className="btn small" onClick={() => exportBackup().then((ok) => ok && toast('Kopia zapisana'))}>
-            Zrób kopię
+          <button className="btn small" onClick={() => exportBackup().then((ok) => ok && toast(t.common.backupSaved))}>
+            {t.budget.makeBackup}
           </button>
         </div>
       )}
 
       <div className="summary-cards">
         <div className="summary-card">
-          <span className="label">Wydatki</span>
+          <span className="label">{t.common.expenses}</span>
           <span className="value expense">{formatPLN(expense.spent)}</span>
-          {expense.plan > 0 && <span className="sub">z planu {formatPLN(expense.plan)}</span>}
+          {expense.plan > 0 && <span className="sub">{t.budget.fromPlan(formatPLN(expense.plan))}</span>}
           <Progress spent={expense.spent} plan={expense.plan || undefined} kind="expense" />
         </div>
         <div className="summary-card">
-          <span className="label">Przychody</span>
+          <span className="label">{t.common.incomes}</span>
           <span className="value income">{formatPLN(income.spent)}</span>
-          {income.plan > 0 && <span className="sub">z planu {formatPLN(income.plan)}</span>}
+          {income.plan > 0 && <span className="sub">{t.budget.fromPlan(formatPLN(income.plan))}</span>}
         </div>
         <div className="summary-card">
-          <span className="label">Bilans</span>
+          <span className="label">{t.budget.balance}</span>
           <span className={`value ${balance >= 0 ? 'income' : 'expense'}`}>{formatPLN(balance)}</span>
         </div>
       </div>
 
+      {(otherCurrencies.exp.length > 0 || otherCurrencies.inc.length > 0) && (
+        <div className="hint multi-totals">
+          <span>{t.common.otherCurrencies}:</span>
+          {otherCurrencies.exp.map(([cur, amt]) => (
+            <span key={`e-${cur}`} className="expense">
+              −{formatMoney(amt, cur)}
+            </span>
+          ))}
+          {otherCurrencies.inc.map(([cur, amt]) => (
+            <span key={`i-${cur}`} className="income">
+              +{formatMoney(amt, cur)}
+            </span>
+          ))}
+        </div>
+      )}
+
       <div className="row gap">
         <button className={`btn grow ${editMode ? 'primary' : ''}`} onClick={() => setEditMode((e) => !e)}>
-          {editMode ? 'Gotowe' : '✏️ Edytuj plan'}
+          {editMode ? t.common.done : t.budget.editPlan}
         </button>
         {(editMode || budgetCount === 0) && prevBudgetCount > 0 && (
           <button className="btn grow" onClick={copyPrevPlan}>
-            Kopiuj z {formatMonth(prevMonth).split(' ')[0].toLowerCase()}
+            {t.budget.copyFrom(formatMonthName(prevMonth, lang))}
           </button>
         )}
       </div>
-      {editMode && (
-        <p className="hint">
-          Plan możesz ustawić dla całej grupy albo dla podkategorii. Jeśli grupa nie ma własnego planu, liczy się suma planów podkategorii (Σ).
-        </p>
-      )}
+      {editMode && <p className="hint">{t.budget.editHint}</p>}
 
-      {renderSection('expense', 'Wydatki')}
-      {renderSection('income', 'Przychody')}
+      {renderSection('expense', t.common.expenses)}
+      {renderSection('income', t.common.incomes)}
     </div>
   )
 }

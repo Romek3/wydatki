@@ -3,6 +3,7 @@ import { useMemo, useRef, useState } from 'react'
 import { db, type Rule, type Transaction } from '../db'
 import { useCategories } from '../lib/categories'
 import { formatPLN, newId } from '../lib/format'
+import { useI18n } from '../lib/i18n'
 import { importPdfFile } from '../lib/importPdf'
 import { matchRule, suggestPattern } from '../lib/rules'
 import { useToast } from './Toast'
@@ -16,6 +17,7 @@ function reviewRank(t: Transaction): number {
 }
 
 function NoteInput({ tx }: { tx: Transaction }) {
+  const { t } = useI18n()
   const [val, setVal] = useState(tx.note)
   const commit = async () => {
     const trimmed = val.trim()
@@ -30,14 +32,15 @@ function NoteInput({ tx }: { tx: Transaction }) {
       onChange={(e) => setVal(e.target.value)}
       onBlur={commit}
       onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-      placeholder="Komentarz / opis…"
-      aria-label="Komentarz"
+      placeholder={t.import.notePlaceholder}
+      aria-label={t.import.noteAria}
     />
   )
 }
 
 export function ImportScreen() {
   const toast = useToast()
+  const { t } = useI18n()
   const { path } = useCategories()
   const fileRef = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
@@ -70,7 +73,7 @@ export function ImportScreen() {
         totalDup += res.duplicates
         banks.add(res.bank)
       }
-      toast(`Zaimportowano ${totalAdded} z ${[...banks].join(', ')}${totalDup > 0 ? ` (pominięto duplikaty: ${totalDup})` : ''}`)
+      toast(t.import.importDone(totalAdded, [...banks].join(', '), totalDup))
     } catch (e) {
       setErrorMsg((e as Error).message)
     } finally {
@@ -87,27 +90,27 @@ export function ImportScreen() {
         updatedAt: now,
       })),
     )
-    toast(`Zatwierdzono ${readyItems.length} pozycji`)
+    toast(t.import.approvedCount(readyItems.length))
   }
 
   const approveOne = async (tx: Transaction) => {
     if (!tx.categoryId) return
     await db.transactions.update(tx.id, { status: 'ok', updatedAt: Date.now() })
     if (ruleDraft?.txId === tx.id) setRuleDraft(null)
-    toast('Zatwierdzono transakcję')
+    toast(t.import.approvedOne)
   }
 
   const ignoreOne = async (tx: Transaction) => {
     await db.transactions.update(tx.id, { status: 'ignored', updatedAt: Date.now() })
     if (ruleDraft?.txId === tx.id) setRuleDraft(null)
-    toast('Pominięto transakcję', { label: 'Cofnij', run: () => db.transactions.update(tx.id, { status: 'review' }) })
+    toast(t.import.skippedOne, { label: t.common.undo, run: () => db.transactions.update(tx.id, { status: 'review' }) })
   }
 
   const onCategoryChange = async (tx: Transaction, categoryId: string) => {
     await db.transactions.update(tx.id, {
       categoryId,
       suggestedAction: 'ok',
-      matchedRule: 'Zmieniono ręcznie',
+      matchedRule: t.import.changedManually,
       updatedAt: Date.now(),
     })
     setRuleDraft({ txId: tx.id, pattern: suggestPattern(tx.note || tx.rawDescription || ''), categoryId })
@@ -136,23 +139,23 @@ export function ImportScreen() {
         updates.push({
           ...item,
           categoryId: hit.categoryId,
-          matchedRule: `Reguła: „${hit.pattern}”`,
+          matchedRule: t.import.ruleMatch(hit.pattern),
           updatedAt: Date.now(),
         })
       }
     }
     if (updates.length > 0) await db.transactions.bulkPut(updates)
     setRuleDraft(null)
-    toast(`Zapisano regułę „${pattern}”${updates.length > 0 ? ` (dopasowano jeszcze ${updates.length})` : ''}`)
+    toast(t.import.ruleSaved(pattern, updates.length))
   }
 
   return (
     <div className="screen">
       <section className="card">
-        <h3>Import wyciągu PDF</h3>
-        <p className="hint">Obsługiwane formaty: Bank Millennium oraz Trade Republic. Przetwarzanie odbywa się lokalnie na Twoim urządzeniu.</p>
+        <h3>{t.import.title}</h3>
+        <p className="hint">{t.import.hint}</p>
         <button className="btn primary" disabled={busy} onClick={() => fileRef.current?.click()}>
-          {busy ? 'Przetwarzanie PDF…' : '📥 Wybierz pliki PDF'}
+          {busy ? t.import.processing : t.import.pickFiles}
         </button>
         <input
           ref={fileRef}
@@ -171,12 +174,12 @@ export function ImportScreen() {
             <div className="row gap">
               <button
                 className="btn small"
-                onClick={() => navigator.clipboard?.writeText(errorMsg).then(() => toast('Skopiowano treść błędu'))}
+                onClick={() => navigator.clipboard?.writeText(errorMsg).then(() => toast(t.import.copiedError))}
               >
-                Kopiuj
+                {t.common.copy}
               </button>
               <button className="btn small" onClick={() => setErrorMsg(null)}>
-                Zamknij
+                {t.common.close}
               </button>
             </div>
           </div>
@@ -186,29 +189,29 @@ export function ImportScreen() {
       <section className="stack">
         <div className="row gap center-v">
           <h3 className="grow" style={{ marginBottom: 0 }}>
-            Do sprawdzenia ({queue.length})
+            {t.import.queueTitle(queue.length)}
           </h3>
           {queue.length > 0 && (
             <button
               className="btn small danger"
               onClick={async () => {
-                if (!window.confirm(`Usunąć wszystkie ${queue.length} pozycji z kolejki „Do sprawdzenia”?`)) return
+                if (!window.confirm(t.import.clearQueueConfirm(queue.length))) return
                 await db.transactions.where('status').equals('review').delete()
-                toast('Wyczyszczono kolejkę')
+                toast(t.import.queueCleared)
               }}
             >
-              Wyczyść kolejkę
+              {t.import.clearQueue}
             </button>
           )}
           {readyItems.length > 0 && (
             <button className="btn small primary" onClick={approveAllReady}>
-              Zatwierdź dopasowane ({readyItems.length})
+              {t.import.approveMatched(readyItems.length)}
             </button>
           )}
         </div>
 
         {reviewRaw !== undefined && queue.length === 0 && (
-          <p className="empty">Kolejka jest pusta. Zaimportuj wyciąg PDF powyżej.</p>
+          <p className="empty">{t.import.emptyQueue}</p>
         )}
 
         {queue.map((tx) => {
@@ -219,8 +222,8 @@ export function ImportScreen() {
             <SwipeRow
               key={tx.id}
               className="swipe-card-wrap"
-              rightLabel="✓ Zatwierdź"
-              leftLabel="Pomiń"
+              rightLabel={t.import.swipeApprove}
+              leftLabel={t.import.skip}
               rightDisabled={!tx.categoryId}
               onSwipeRight={() => approveOne(tx)}
               onSwipeLeft={() => ignoreOne(tx)}
@@ -241,7 +244,7 @@ export function ImportScreen() {
 
               <div className="row gap center-v">
                 <span className={`rule-badge ${noRule ? 'warn' : isIgnore ? 'muted' : 'ok'}`}>
-                  {tx.matchedRule ?? 'Brak reguły — wybierz kategorię'}
+                  {tx.matchedRule ?? t.import.noRule}
                 </span>
               </div>
 
@@ -250,24 +253,24 @@ export function ImportScreen() {
                   <CategorySelect kind={tx.kind} value={tx.categoryId} onChange={(id) => onCategoryChange(tx, id)} />
                 </div>
                 <button className="btn small" onClick={() => ignoreOne(tx)}>
-                  Pomiń
+                  {t.import.skip}
                 </button>
                 <button className="btn small primary" disabled={!tx.categoryId} onClick={() => approveOne(tx)}>
-                  Zatwierdź
+                  {t.import.approve}
                 </button>
               </div>
 
               {draftOpen && (
                 <div className="rule-prompt">
-                  <span className="small muted">Zapamiętać regułę dla podobnych?</span>
+                  <span className="small muted">{t.import.rememberPrompt}</span>
                   <div className="row gap">
                     <input
                       value={ruleDraft.pattern}
                       onChange={(e) => setRuleDraft({ ...ruleDraft, pattern: e.target.value })}
-                      placeholder="Słowo kluczowe"
+                      placeholder={t.import.keywordPlaceholder}
                     />
                     <button className="btn small primary" onClick={saveRuleFromDraft}>
-                      Zapamiętaj
+                      {t.import.remember}
                     </button>
                   </div>
                 </div>
@@ -280,7 +283,7 @@ export function ImportScreen() {
 
       <section className="card">
         <button className="day-header" onClick={() => setShowRules((s) => !s)} style={{ width: '100%' }}>
-          <span>Reguły kategoryzacji ({rules.length})</span>
+          <span>{t.import.rulesTitle(rules.length)}</span>
           <span className="muted">{showRules ? '▾' : '▸'}</span>
         </button>
         {showRules && (
@@ -288,9 +291,9 @@ export function ImportScreen() {
             {rules.map((r) => (
               <div key={r.id} className="row gap center-v rule-row">
                 <div className="grow small">
-                  <strong>„{r.pattern}”</strong> → {r.action === 'ignore' ? <span className="muted">Pomiń (transfer)</span> : path(r.categoryId)}
+                  <strong>„{r.pattern}”</strong> → {r.action === 'ignore' ? <span className="muted">{t.import.skipTransfer}</span> : path(r.categoryId)}
                 </div>
-                <button className="icon-btn small" onClick={() => db.rules.delete(r.id)} aria-label="Usuń regułę">
+                <button className="icon-btn small" onClick={() => db.rules.delete(r.id)} aria-label={t.import.deleteRuleAria}>
                   ✕
                 </button>
               </div>

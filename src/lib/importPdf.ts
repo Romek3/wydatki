@@ -2,6 +2,7 @@ import * as pdfjsLib from 'pdfjs-dist'
 import pdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import { db, type Kind, type Rule, type Transaction } from '../db'
 import { newId } from './format'
+import { getTranslations } from './i18n'
 import { matchRule } from './rules'
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker
@@ -303,6 +304,7 @@ function parseTradeRepublic(pages: PdfLine[][]): ParsedTx[] {
 function applyRuleToTx(raw: ParsedTx, rule: Rule | null): Transaction {
   const now = Date.now()
   const isIgnore = rule?.action === 'ignore'
+  const t = getTranslations()
   return {
     id: newId(),
     date: raw.date,
@@ -315,7 +317,7 @@ function applyRuleToTx(raw: ParsedTx, rule: Rule | null): Transaction {
     account: raw.account,
     importKey: raw.importKey,
     rawDescription: raw.rawDescription,
-    matchedRule: rule ? (isIgnore ? `Pominięcie: „${rule.pattern}”` : `Reguła: „${rule.pattern}”`) : undefined,
+    matchedRule: rule ? (isIgnore ? t.import.ruleIgnore(rule.pattern) : t.import.ruleMatch(rule.pattern)) : undefined,
     suggestedAction: isIgnore ? 'ignore' : 'ok',
     createdAt: now,
     updatedAt: now,
@@ -323,6 +325,7 @@ function applyRuleToTx(raw: ParsedTx, rule: Rule | null): Transaction {
 }
 
 export async function importPdfFile(file: File): Promise<ImportSummary> {
+  const t = getTranslations()
   const pages = await extractPages(file)
   const fullText = pages.flat().map((l) => l.text).join('\n')
 
@@ -335,14 +338,14 @@ export async function importPdfFile(file: File): Promise<ImportSummary> {
     bank = 'Trade Republic'
     parsed = parseTradeRepublic(pages)
   } else {
-    throw new Error(`Nie rozpoznano formatu wyciągu w pliku „${file.name}”. Obsługiwane: Bank Millennium i Trade Republic (PDF).`)
+    throw new Error(t.import.unknownFormat(file.name))
   }
 
   if (parsed.length === 0) {
     const allLines = pages.flat().map((l) => l.text).filter(Boolean)
     const idx = allLines.findIndex((l) => /TRANSAKCJE|PODSUMOWANIE|DATA\s+KSI/i.test(l))
     const sample = allLines.slice(Math.max(0, idx), Math.max(0, idx) + 15).join('\n')
-    throw new Error(`Nie znaleziono transakcji w pliku „${file.name}” (bank: ${bank}).\n\nPodgląd linii PDF:\n${sample}`)
+    throw new Error(t.import.noTransactions(file.name, bank, sample))
   }
 
   const existingKeys = new Set((await db.transactions.toArray()).map((t) => t.importKey).filter((k): k is string => !!k))

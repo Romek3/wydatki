@@ -1,8 +1,10 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useRef, useState } from 'react'
-import { db, type Category, type Kind, type Transaction } from '../db'
+import { db, type Category, type Currency, type Kind, type Transaction } from '../db'
+import { useAccounts } from '../lib/accounts'
 import { useCategories, type CategoryNode } from '../lib/categories'
-import { formatPLN, newId, parseAmount, todayISO } from '../lib/format'
+import { CURRENCY_SYMBOLS, formatMoney, formatPlain, hasMathOp, newId, parseAmount, todayISO } from '../lib/format'
+import { useI18n } from '../lib/i18n'
 import { useToast } from './Toast'
 import { TransactionEditor } from './TransactionEditor'
 import { TransactionRow } from './TransactionRow'
@@ -10,29 +12,75 @@ import { CatIcon, Sheet } from './ui'
 
 export function AddScreen() {
   const toast = useToast()
+  const { t } = useI18n()
   const { tree, path } = useCategories()
+  const { active: accounts, byId: accById, balances, defaultAccount } = useAccounts()
   const [kind, setKind] = useState<Kind>('expense')
   const [amountStr, setAmountStr] = useState('')
   const [date, setDate] = useState(todayISO())
   const [note, setNote] = useState('')
+  const [accountId, setAccountId] = useState<string>('')
+  const [toAccountId, setToAccountId] = useState<string>('')
+  const [toAmountStr, setToAmountStr] = useState('')
   const [openGroup, setOpenGroup] = useState<CategoryNode | null>(null)
   const [shake, setShake] = useState(false)
   const [editing, setEditing] = useState<Transaction | null>(null)
   const amountRef = useRef<HTMLInputElement>(null)
 
+  const selectedAcc = (accountId ? accById.get(accountId) : undefined) ?? defaultAccount
+  const activeCurrency = selectedAcc?.currency ?? 'PLN'
+  const toAccList = accounts.filter((a) => a.id !== selectedAcc?.id)
+  const selectedToAcc = (toAccountId ? accById.get(toAccountId) : undefined) ?? toAccList[0]
+  const isCrossCurrency = !!selectedToAcc && selectedToAcc.currency !== activeCurrency
+
   const amount = parseAmount(amountStr)
+  const today = todayISO()
   const recent = useLiveQuery(
     () => db.transactions.orderBy('createdAt').reverse().filter((t) => t.status === 'ok').limit(5).toArray(),
     [],
   ) ?? []
-  const isToday = date === todayISO()
+  const todayExpenses = useLiveQuery(
+    () => db.transactions.where('date').equals(today).filter((t) => t.status === 'ok' && t.kind === 'expense').toArray(),
+    [today],
+  ) ?? []
+  const isToday = date === today
+
+  const spentTodayByCur = new Map<Currency, number>()
+  for (const tx of todayExpenses) {
+    const cur = tx.currency ?? 'PLN'
+    spentTodayByCur.set(cur, (spentTodayByCur.get(cur) ?? 0) + tx.amount)
+  }
+  const spentTodayList = [...spentTodayByCur.entries()]
+
+  const pushDigit = (d: string) => setAmountStr((prev) => (prev === '0' ? d : prev + d))
+  const pushComma = () =>
+    setAmountStr((prev) => {
+      const lastSeg = prev.split(/[+−\-×*÷/]/).pop() ?? ''
+      if (lastSeg.includes(',') || lastSeg.includes('.')) return prev
+      if (prev === '' || /[+−\-×*÷/]$/.test(prev)) return `${prev}0,`
+      return `${prev},`
+    })
+  const pushOp = (op: '+' | '−' | '×' | '÷') =>
+    setAmountStr((prev) => {
+      if (!prev) return op === '−' ? '−' : ''
+      if (/[+−\-×*÷/]$/.test(prev)) {
+        if (prev.length === 1 && op !== '−') return prev
+        return prev.slice(0, -1) + op
+      }
+      return prev + op
+    })
+  const backspace = () => setAmountStr((prev) => prev.slice(0, -1))
+  const clearAmount = () => setAmountStr('')
+  const evaluateAmount = () => {
+    if (amount !== null) setAmountStr(formatPlain(amount).replace(/,00$/, ''))
+  }
 
   const save = async (cat: Category) => {
     if (!amount) {
       setShake(true)
       window.setTimeout(() => setShake(false), 400)
       amountRef.current?.focus()
-      toast('Najpierw wpisz kwotę')
+      toast(t.add.enterAmountFirst)
       return
     }
     const now = Date.now()
@@ -43,6 +91,9 @@ export function AddScreen() {
       categoryId: cat.id,
       note: note.trim(),
       kind,
+      currency: activeCurrency,
+      accountId: selectedAcc?.id,
+      account: selectedAcc?.name,
       source: 'manual',
       status: 'ok',
       createdAt: now,
@@ -52,7 +103,54 @@ export function AddScreen() {
     setAmountStr('')
     setNote('')
     setOpenGroup(null)
-    toast(`${formatPLN(amount)} → ${path(cat.id)}`, { label: 'Cofnij', run: () => db.transactions.delete(tx.id) })
+    toast(`${formatMoney(amount, activeCurrency)} → ${path(cat.id)}`, { label: t.common.undo, run: () => db.transactions.delete(tx.id) })
+  }
+
+  const saveTransfer = async () => {
+    if (!amount) {
+      setShake(true)
+      window.setTimeout(() => setShake(false), 400)
+      amountRef.current?.focus()
+      toast(t.add.enterAmountFirst)
+      return
+    }
+    if (!selectedAcc || !selectedToAcc || selectedAcc.id === selectedToAcc.id) {
+      toast(t.accounts.sameAccountWarn)
+      return
+    }
+    const parsedTo = isCrossCurrency ? parseAmount(toAmountStr) : amount
+    if (isCrossCurrency && !parsedTo) {
+      toast(t.add.invalidAmount)
+      return
+    }
+    const now = Date.now()
+    const tx: Transaction = {
+      id: newId(),
+      date,
+      amount,
+      categoryId: '',
+      note: note.trim(),
+      kind: 'transfer',
+      currency: activeCurrency,
+      accountId: selectedAcc.id,
+      account: selectedAcc.name,
+      toAccountId: selectedToAcc.id,
+      toAccountName: selectedToAcc.name,
+      toAmount: parsedTo ?? amount,
+      toCurrency: selectedToAcc.currency,
+      source: 'manual',
+      status: 'ok',
+      createdAt: now,
+      updatedAt: now,
+    }
+    await db.transactions.add(tx)
+    setAmountStr('')
+    setToAmountStr('')
+    setNote('')
+    toast(`${t.common.transferSaved}: ${selectedAcc.name} → ${selectedToAcc.name}`, {
+      label: t.common.undo,
+      run: () => db.transactions.delete(tx.id),
+    })
   }
 
   const onTile = (node: CategoryNode) => (node.children.length > 0 ? setOpenGroup(node) : save(node))
@@ -61,59 +159,152 @@ export function AddScreen() {
     <div className="screen add-screen">
       <div className="segmented">
         <button className={kind === 'expense' ? 'active' : ''} onClick={() => setKind('expense')}>
-          Wydatek
+          {t.common.expense}
         </button>
         <button className={kind === 'income' ? 'active' : ''} onClick={() => setKind('income')}>
-          Przychód
+          {t.common.income}
         </button>
+        {accounts.length > 1 && (
+          <button className={kind === 'transfer' ? 'active' : ''} onClick={() => setKind('transfer')}>
+            {t.common.transfer}
+          </button>
+        )}
       </div>
 
-      <div className={`amount-box ${shake ? 'shake' : ''}`}>
-        <input
-          ref={amountRef}
-          className="amount-input"
-          inputMode="decimal"
-          placeholder="0,00"
-          value={amountStr}
-          style={{ width: `${Math.max(4, amountStr.length) + 0.5}ch` }}
-          onChange={(e) => setAmountStr(e.target.value)}
-          aria-label="Kwota"
-        />
-        <span className="currency">zł</span>
+      {accounts.length > 0 && (
+        <div className="acc-strip">
+          {accounts.map((a) => {
+            const bal = balances.get(a.id) ?? a.initialBalance
+            const active = a.id === selectedAcc?.id
+            return (
+              <button key={a.id} type="button" className={`acc-pill ${active ? 'active' : ''}`} onClick={() => setAccountId(a.id)}>
+                <span className="acc-pill-name">{a.name}</span>
+                <span className="acc-pill-bal">{formatMoney(bal, a.currency)}</span>
+              </button>
+            )
+          })}
+        </div>
+      )}
+
+      <div className={`keypad-card ${shake ? 'shake' : ''}`}>
+        <div className="keypad-display">
+          <input
+            ref={amountRef}
+            className="keypad-input"
+            inputMode="none"
+            placeholder={t.add.enterAmountPlaceholder}
+            value={amountStr}
+            onChange={(e) => setAmountStr(e.target.value)}
+            aria-label={t.common.amount}
+          />
+          {amountStr !== '' && <span className="keypad-cur">{CURRENCY_SYMBOLS[activeCurrency]}</span>}
+          {hasMathOp(amountStr) && amount !== null && (
+            <button type="button" className="keypad-eq-pill" onClick={evaluateAmount}>
+              = {formatMoney(amount, activeCurrency)}
+            </button>
+          )}
+          {amountStr !== '' && (
+            <button type="button" className="keypad-clear-pill" onClick={clearAmount} aria-label={t.calc.clear}>
+              C
+            </button>
+          )}
+        </div>
+        {amountStr !== '' && amount === null && <div className="sum-hint error">{t.add.invalidAmount}</div>}
+
+        <div className="keypad-grid">
+          <button type="button" className="keypad-btn op" onClick={() => pushOp('+')}>+</button>
+          <button type="button" className="keypad-btn" onClick={() => pushDigit('1')}>1</button>
+          <button type="button" className="keypad-btn" onClick={() => pushDigit('2')}>2</button>
+          <button type="button" className="keypad-btn" onClick={() => pushDigit('3')}>3</button>
+
+          <button type="button" className="keypad-btn op" onClick={() => pushOp('−')}>−</button>
+          <button type="button" className="keypad-btn" onClick={() => pushDigit('4')}>4</button>
+          <button type="button" className="keypad-btn" onClick={() => pushDigit('5')}>5</button>
+          <button type="button" className="keypad-btn" onClick={() => pushDigit('6')}>6</button>
+
+          <button type="button" className="keypad-btn op" onClick={() => pushOp('×')}>×</button>
+          <button type="button" className="keypad-btn" onClick={() => pushDigit('7')}>7</button>
+          <button type="button" className="keypad-btn" onClick={() => pushDigit('8')}>8</button>
+          <button type="button" className="keypad-btn" onClick={() => pushDigit('9')}>9</button>
+
+          <button type="button" className="keypad-btn op" onClick={() => pushOp('÷')}>÷</button>
+          <button type="button" className="keypad-btn" onClick={pushComma}>,</button>
+          <button type="button" className="keypad-btn" onClick={() => pushDigit('0')}>0</button>
+          <button type="button" className="keypad-btn" onClick={backspace} aria-label={t.calc.backspace}>⌫</button>
+        </div>
       </div>
-      {amountStr.includes('+') && amount !== null && <div className="sum-hint">= {formatPLN(amount)}</div>}
-      {amountStr !== '' && amount === null && <div className="sum-hint error">Niepoprawna kwota</div>}
 
       <div className="row gap">
         <label className={`chip date-chip ${isToday ? '' : 'warn'}`}>
           📅
-          <input type="date" value={date} onChange={(e) => setDate(e.target.value || todayISO())} aria-label="Data" />
+          <input type="date" value={date} onChange={(e) => setDate(e.target.value || today)} aria-label={t.common.date} />
         </label>
         {!isToday && (
-          <button className="chip" onClick={() => setDate(todayISO())}>
-            Dziś
+          <button className="chip" onClick={() => setDate(today)}>
+            {t.common.today}
           </button>
         )}
-        <input className="note-input grow" placeholder="Komentarz (opcjonalnie)" value={note} onChange={(e) => setNote(e.target.value)} />
+        <input className="note-input grow" placeholder={t.add.notePlaceholder} value={note} onChange={(e) => setNote(e.target.value)} />
       </div>
 
-      <p className="hint">Wpisz kwotę i stuknij kategorię. Transakcja zapisze się od razu.</p>
-
-      <div className="cat-grid">
-        {tree(kind).map((node) => (
-          <button key={node.id} className="cat-tile" onClick={() => onTile(node)}>
-            <span className="cat-tile-icon">
-              <CatIcon cat={node} size={52} />
-              {node.children.length > 0 && <span className="folder-badge">{node.children.length}</span>}
-            </span>
-            <span className="cat-name">{node.name}</span>
+      {kind === 'transfer' ? (
+        <section className="card transfer-card">
+          <label className="field">
+            <span>{t.common.toAccount}</span>
+            <select value={selectedToAcc?.id ?? ''} onChange={(e) => setToAccountId(e.target.value)}>
+              {toAccList.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.icon} {a.name} ({a.currency})
+                </option>
+              ))}
+            </select>
+          </label>
+          {isCrossCurrency && (
+            <label className="field">
+              <span>
+                {t.common.receivedAmount} ({selectedToAcc?.currency})
+              </span>
+              <input
+                inputMode="decimal"
+                placeholder="0,00"
+                value={toAmountStr}
+                onChange={(e) => setToAmountStr(e.target.value)}
+              />
+            </label>
+          )}
+          <button className="btn primary" onClick={saveTransfer}>
+            {t.common.saveTransfer}
           </button>
-        ))}
+        </section>
+      ) : (
+        <div className="cat-grid">
+          {tree(kind).map((node) => (
+            <button key={node.id} className="cat-tile" onClick={() => onTile(node)}>
+              <span className="cat-tile-icon">
+                <CatIcon cat={node} size={52} />
+                {node.children.length > 0 && <span className="folder-badge">{node.children.length}</span>}
+              </span>
+              <span className="cat-name">{node.name}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      <div className="spent-today">
+        {t.add.spentToday}:{' '}
+        {spentTodayList.length === 0
+          ? '0'
+          : spentTodayList.map(([cur, amt], i) => (
+              <span key={cur}>
+                {i > 0 ? ' · ' : ''}
+                {formatMoney(amt, cur)}
+              </span>
+            ))}
       </div>
 
       {recent.length > 0 && (
         <section className="card">
-          <h3>Ostatnio dodane</h3>
+          <h3>{t.add.recent}</h3>
           {recent.map((tx) => (
             <TransactionRow key={tx.id} tx={tx} showDate onClick={() => setEditing(tx)} />
           ))}
@@ -122,7 +313,7 @@ export function AddScreen() {
 
       {openGroup && (
         <Sheet title={`${openGroup.icon} ${openGroup.name}`} onClose={() => setOpenGroup(null)}>
-          {amount !== null && <p className="hint center">{formatPLN(amount)}: wybierz podkategorię</p>}
+          {amount !== null && <p className="hint center">{t.add.chooseSubcat(formatMoney(amount, activeCurrency))}</p>}
           <div className="cat-grid">
             {openGroup.children.map((c) => (
               <button key={c.id} className="cat-tile" onClick={() => save(c)}>

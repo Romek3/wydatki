@@ -156,16 +156,26 @@ h3 {
   grid-template-columns: repeat(5, 1fr);
   padding: 5px;
   border-radius: 999px;
-  background: linear-gradient(180deg, rgba(48, 48, 56, 0.72), rgba(26, 26, 31, 0.82));
-  backdrop-filter: blur(26px) saturate(190%);
-  -webkit-backdrop-filter: blur(26px) saturate(190%);
+  background: linear-gradient(180deg, rgba(46, 46, 54, 0.68), rgba(24, 24, 30, 0.78));
+  backdrop-filter: blur(28px) saturate(200%);
+  -webkit-backdrop-filter: blur(28px) saturate(200%);
   border: 1px solid rgba(255, 255, 255, 0.16);
   box-shadow:
-    0 12px 32px rgba(0, 0, 0, 0.55),
-    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 12px 32px rgba(0, 0, 0, 0.52),
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
     inset 0 -1px 0 rgba(0, 0, 0, 0.35);
   touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
   z-index: 10;
+  transition: transform 0.28s cubic-bezier(0.22, 1.35, 0.36, 1), box-shadow 0.25s;
+}
+.tabbar.pressed {
+  transform: translateX(-50%) scale(1.035);
+  box-shadow:
+    0 16px 38px rgba(0, 0, 0, 0.6),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.35);
 }
 .tabbar-lens {
   position: absolute;
@@ -174,21 +184,32 @@ h3 {
   left: 5px;
   width: calc((100% - 10px) / 5);
   border-radius: 999px;
-  background: radial-gradient(120% 100% at 50% 0%, rgba(255, 255, 255, 0.28), rgba(255, 255, 255, 0.08) 65%, rgba(75, 141, 248, 0.18));
+  background: radial-gradient(120% 100% at 50% 0%, rgba(255, 255, 255, 0.26), rgba(255, 255, 255, 0.08) 65%, rgba(75, 141, 248, 0.16));
   border: 1px solid rgba(255, 255, 255, 0.28);
   box-shadow:
-    inset 0 1px 1px rgba(255, 255, 255, 0.38),
-    0 4px 14px rgba(0, 0, 0, 0.28);
+    inset 0 1px 1px rgba(255, 255, 255, 0.4),
+    0 4px 14px rgba(0, 0, 0, 0.26);
   pointer-events: none;
   will-change: transform;
-  transition: transform 0.34s cubic-bezier(0.22, 1.25, 0.36, 1);
+  transition: transform 0.38s cubic-bezier(0.22, 1.35, 0.36, 1);
+}
+.tabbar-lens.pressed {
+  background: transparent;
+  border-color: rgba(255, 255, 255, 0.4);
+  box-shadow:
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.5),
+    inset 0 -1px 2px rgba(255, 255, 255, 0.12),
+    0 6px 16px rgba(0, 0, 0, 0.25);
 }
 .tabbar-lens.dragging {
-  background: radial-gradient(120% 100% at 50% 0%, rgba(255, 255, 255, 0.44), rgba(255, 255, 255, 0.14) 60%, rgba(75, 141, 248, 0.28));
-  border-color: rgba(255, 255, 255, 0.42);
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border-color: rgba(255, 255, 255, 0.45);
   box-shadow:
-    inset 0 1px 2px rgba(255, 255, 255, 0.52),
-    0 8px 22px rgba(0, 0, 0, 0.38);
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.55),
+    inset 0 -1.5px 2px rgba(255, 255, 255, 0.14),
+    0 8px 20px rgba(0, 0, 0, 0.25);
 }
 .tabbar button {
   position: relative;
@@ -209,6 +230,9 @@ h3 {
 .tabbar button.lens-hot {
   color: var(--tab-color);
   font-weight: 600;
+}
+.tabbar button.pressed-btn {
+  transform: scale(1.16) translateY(-2px);
 }
 .tabbar:not(.scrubbing) button.active .tab-icon,
 .tabbar button.lens-hot .tab-icon {
@@ -951,12 +975,21 @@ h3 {
     inset 0 1px 1px rgba(255, 255, 255, 0.95),
     0 3px 10px rgba(0, 0, 0, 0.09);
 }
-:root[data-theme='light'] .tabbar-lens.dragging {
-  background: radial-gradient(120% 100% at 50% 0%, rgba(255, 255, 255, 1), rgba(230, 236, 248, 0.86) 65%, rgba(0, 122, 255, 0.18));
-  border-color: rgba(0, 122, 255, 0.25);
+:root[data-theme='light'] .tabbar-lens.pressed {
+  background: transparent;
+  border-color: rgba(255, 255, 255, 0.8);
   box-shadow:
-    inset 0 1px 2px rgba(255, 255, 255, 1),
-    0 6px 18px rgba(0, 0, 0, 0.14);
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.9),
+    inset 0 -1px 2px rgba(0, 0, 0, 0.08),
+    0 4px 12px rgba(0, 0, 0, 0.1);
+}
+:root[data-theme='light'] .tabbar-lens.dragging {
+  background: transparent;
+  border-color: rgba(255, 255, 255, 0.85);
+  box-shadow:
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.9),
+    inset 0 -1.5px 2px rgba(0, 0, 0, 0.1),
+    0 6px 16px rgba(0, 0, 0, 0.12);
 }
 :root[data-theme='light'] .toast {
   background: #ffffff;
@@ -976,4 +1009,256 @@ h3 {
 }
 :root[data-theme='light'] .swipe-bg.left.ready {
   background: rgba(217, 48, 37, 0.88);
+}
+
+/* ---------- Calculator ---------- */
+.calc-trigger {
+  color: var(--muted);
+  border: 1px solid var(--border);
+  margin-left: 2px;
+}
+.calc-trigger:active {
+  transform: scale(0.94);
+}
+.calc-display {
+  background: var(--card-2);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.calc-expr {
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1.2;
+  word-break: break-all;
+}
+.calc-preview {
+  font-size: 14px;
+  color: var(--muted);
+  margin-top: 4px;
+  min-height: 18px;
+}
+.calc-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.calc-key {
+  height: 52px;
+  border-radius: 12px;
+  background: var(--card-2);
+  border: 1px solid var(--border);
+  font-size: 21px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.08s;
+}
+.calc-key:active {
+  transform: scale(0.95);
+}
+.calc-key.op {
+  color: var(--accent);
+  background: rgba(75, 141, 248, 0.14);
+  border-color: rgba(75, 141, 248, 0.28);
+}
+.calc-key.action {
+  color: var(--muted);
+}
+.calc-key.eq {
+  grid-row: span 2;
+  height: auto;
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+.calc-key.zero {
+  grid-column: span 2;
+}
+.calc-apply {
+  width: 100%;
+}
+
+/* ---------- Accounts & Multi-currency ---------- */
+.account-chip {
+  flex: 1;
+  min-width: 0;
+  padding: 9px 10px;
+}
+.transfer-card {
+  gap: 8px;
+}
+.account-balance {
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.cat-row-main.dim {
+  opacity: 0.45;
+}
+.multi-totals {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+/* ---------- Account Strip & Circular Keypad ---------- */
+.acc-strip {
+  display: grid;
+  grid-template-rows: repeat(2, auto);
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(140px, 1fr);
+  gap: 8px;
+  overflow-x: auto;
+  padding: 2px 0;
+  scrollbar-width: none;
+}
+.acc-strip::-webkit-scrollbar {
+  display: none;
+}
+.acc-pill {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 8px 12px;
+  border-radius: 14px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  text-align: center;
+  transition: transform 0.1s, background 0.18s, border-color 0.18s;
+}
+.acc-pill:active {
+  transform: scale(0.97);
+}
+.acc-pill.active {
+  background: rgba(212, 175, 55, 0.18);
+  border-color: rgba(212, 175, 55, 0.55);
+}
+:root[data-theme='light'] .acc-pill.active {
+  background: rgba(212, 175, 55, 0.24);
+  border-color: rgba(184, 142, 20, 0.55);
+}
+.acc-pill-name {
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 150px;
+}
+.acc-pill-bal {
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.acc-pill.active .acc-pill-bal {
+  color: var(--text);
+}
+
+.keypad-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 26px;
+  padding: 14px 16px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.keypad-display {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+}
+.keypad-input {
+  background: transparent;
+  border: none;
+  padding: 0;
+  text-align: center;
+  font-size: 28px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  width: 100%;
+  min-width: 0;
+}
+.keypad-input:focus {
+  border: none;
+}
+.keypad-input::placeholder {
+  color: var(--muted);
+  font-weight: 500;
+  font-size: 20px;
+}
+.keypad-cur {
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+.keypad-eq-pill,
+.keypad-clear-pill {
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.keypad-eq-pill {
+  background: rgba(75, 141, 248, 0.18);
+  color: var(--accent);
+}
+.keypad-clear-pill {
+  background: var(--card-2);
+  color: var(--muted);
+}
+.keypad-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  justify-items: center;
+}
+.keypad-btn {
+  width: 100%;
+  max-width: 66px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--card-2);
+  border: 1px solid var(--border);
+  font-size: 22px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.08s, background 0.12s;
+}
+.keypad-btn:active {
+  transform: scale(0.92);
+}
+.keypad-btn.op {
+  background: rgba(75, 141, 248, 0.18);
+  border-color: rgba(75, 141, 248, 0.35);
+  color: var(--accent);
+}
+:root[data-theme='light'] .keypad-btn.op {
+  background: rgba(0, 122, 255, 0.14);
+  border-color: rgba(0, 122, 255, 0.28);
+}
+
+.spent-today {
+  text-align: center;
+  font-size: 13px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  padding: 2px 0;
 }

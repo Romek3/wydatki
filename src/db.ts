@@ -1,7 +1,22 @@
 import Dexie, { type EntityTable } from 'dexie'
-import { DEFAULT_CATEGORIES, DEFAULT_RULES } from './seed'
+import { DEFAULT_ACCOUNTS, DEFAULT_CATEGORIES, DEFAULT_RULES } from './seed'
 
-export type Kind = 'expense' | 'income'
+export type Currency = 'PLN' | 'EUR' | 'CZK' | 'USD' | 'UAH'
+export const CURRENCIES: Currency[] = ['PLN', 'EUR', 'CZK', 'USD', 'UAH']
+
+export type Kind = 'expense' | 'income' | 'transfer'
+
+export interface Account {
+  id: string
+  name: string
+  currency: Currency
+  icon: string
+  color: string
+  /** grosze / centy */
+  initialBalance: number
+  order: number
+  archived?: boolean
+}
 
 export interface Category {
   id: string
@@ -22,6 +37,12 @@ export interface Transaction {
   categoryId: string
   note: string
   kind: Kind
+  currency?: Currency
+  accountId?: string
+  toAccountId?: string
+  toAccountName?: string
+  toAmount?: number
+  toCurrency?: Currency
   source: 'manual' | 'import'
   /** 'review' = czeka na sprawdzenie po imporcie, 'ignored' = pominięty transfer */
   status: 'ok' | 'review' | 'ignored'
@@ -62,6 +83,7 @@ export const db = new Dexie('wydatki') as Dexie & {
   transactions: EntityTable<Transaction, 'id'>
   budgets: EntityTable<Budget, 'id'>
   rules: EntityTable<Rule, 'id'>
+  accounts: EntityTable<Account, 'id'>
   meta: EntityTable<Meta, 'key'>
 }
 
@@ -73,9 +95,25 @@ db.version(1).stores({
   meta: 'key',
 })
 
+db.version(2)
+  .stores({
+    categories: 'id, parentId, kind, order',
+    transactions: 'id, date, categoryId, status, importKey, createdAt, accountId',
+    budgets: 'id, month, categoryId',
+    rules: 'id, categoryId',
+    accounts: 'id, currency, order',
+    meta: 'key',
+  })
+  .upgrade(async (tx) => {
+    if ((await tx.table('accounts').count()) === 0) {
+      await tx.table('accounts').bulkAdd(DEFAULT_ACCOUNTS)
+    }
+  })
+
 db.on('populate', (tx) => {
   tx.table('categories').bulkAdd(DEFAULT_CATEGORIES)
   tx.table('rules').bulkAdd(DEFAULT_RULES)
+  tx.table('accounts').bulkAdd(DEFAULT_ACCOUNTS)
 })
 
 export async function getMeta<T>(key: string): Promise<T | undefined> {
@@ -85,6 +123,12 @@ export async function getMeta<T>(key: string): Promise<T | undefined> {
 
 export function setMeta(key: string, value: unknown) {
   return db.meta.put({ key, value })
+}
+
+export async function ensureDefaultAccount() {
+  if ((await db.accounts.count()) === 0) {
+    await db.accounts.bulkAdd(DEFAULT_ACCOUNTS)
+  }
 }
 
 export async function ensureDefaultRules() {

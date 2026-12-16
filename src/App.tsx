@@ -1,16 +1,16 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type TouchEvent } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
 import { AddScreen } from './components/AddScreen'
 import { BudgetScreen } from './components/BudgetScreen'
 import { ImportScreen } from './components/ImportScreen'
 import { SettingsScreen } from './components/SettingsScreen'
 import { ToastProvider } from './components/Toast'
 import { TransactionsScreen } from './components/TransactionsScreen'
-import { db, ensureDefaultRules } from './db'
+import { db, ensureDefaultAccount, ensureDefaultRules } from './db'
+import { LanguageProvider, useI18n } from './lib/i18n'
 
 interface TabDef {
   id: 'add' | 'list' | 'import' | 'budget' | 'settings'
-  label: string
   color: string
   icon: ReactNode
 }
@@ -18,7 +18,6 @@ interface TabDef {
 const TABS: TabDef[] = [
   {
     id: 'add',
-    label: 'Dodaj',
     color: '#4cd07d',
     icon: (
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -29,7 +28,6 @@ const TABS: TabDef[] = [
   },
   {
     id: 'list',
-    label: 'Transakcje',
     color: '#4b8df8',
     icon: (
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -42,7 +40,6 @@ const TABS: TabDef[] = [
   },
   {
     id: 'import',
-    label: 'Import',
     color: '#a855f7',
     icon: (
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -53,7 +50,6 @@ const TABS: TabDef[] = [
   },
   {
     id: 'budget',
-    label: 'Budżet',
     color: '#f59e0b',
     icon: (
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -65,7 +61,6 @@ const TABS: TabDef[] = [
   },
   {
     id: 'settings',
-    label: 'Ustawienia',
     color: '#38bdf8',
     icon: (
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -78,33 +73,36 @@ const TABS: TabDef[] = [
 
 type TabId = TabDef['id']
 
-export default function App() {
+function AppContent() {
+  const { t } = useI18n()
   const [tab, setTab] = useState<TabId>('add')
   const reviewCount = useLiveQuery(() => db.transactions.where('status').equals('review').count(), []) ?? 0
 
   const barRef = useRef<HTMLElement>(null)
   const lensRef = useRef<HTMLDivElement>(null)
   const btnRefs = useRef<(HTMLButtonElement | null)[]>([])
-  const dragPosRef = useRef<number | null>(null)
+  const dragRef = useRef<{ active: boolean; startX: number; pos: number; prevX: number } | null>(null)
 
   useEffect(() => {
     ensureDefaultRules().catch(() => {})
+    ensureDefaultAccount().catch(() => {})
   }, [])
 
   const activeIdx = TABS.findIndex((t) => t.id === tab)
 
   useEffect(() => {
-    if (dragPosRef.current === null && lensRef.current) {
+    if (!dragRef.current?.active && lensRef.current) {
       lensRef.current.style.transform = `translateX(${activeIdx * 100}%)`
     }
   }, [activeIdx])
 
-  const applyLens = (floatPos: number, dragging: boolean) => {
+  const applyLens = (floatPos: number, dragging: boolean, velocity = 0) => {
     barRef.current?.classList.toggle('scrubbing', dragging)
     const lens = lensRef.current
     if (lens) {
       lens.style.transition = dragging ? 'none' : ''
-      lens.style.transform = `translateX(${floatPos * 100}%)${dragging ? ' scale(1.12, 1.18)' : ''}`
+      const stretch = dragging ? Math.min(0.14, Math.abs(velocity) * 0.008) : 0
+      lens.style.transform = `translateX(${floatPos * 100}%)${dragging ? ` scale(${1.16 + stretch}, 1.24)` : ''}`
       lens.classList.toggle('dragging', dragging)
     }
     const nearest = Math.round(floatPos)
@@ -114,7 +112,7 @@ export default function App() {
       if (dragging) {
         const p = Math.max(0, 1 - Math.abs(i - floatPos))
         btn.style.transition = 'none'
-        btn.style.transform = `scale(${1 + p * 0.24}) translateY(${-p * 3}px)`
+        btn.style.transform = `scale(${1 + p * 0.22}) translateY(${-p * 3}px)`
       } else {
         btn.style.transition = ''
         btn.style.transform = ''
@@ -122,7 +120,7 @@ export default function App() {
     })
   }
 
-  const posFromTouch = (clientX: number) => {
+  const posFromX = (clientX: number) => {
     const rect = barRef.current?.getBoundingClientRect()
     if (!rect || rect.width <= 10) return activeIdx
     const slotW = (rect.width - 10) / TABS.length
@@ -130,28 +128,48 @@ export default function App() {
     return Math.max(0, Math.min(TABS.length - 1, raw))
   }
 
-  const onBarTouchStart = (e: TouchEvent) => {
-    const t = e.touches[0]
-    if (!t) return
-    const pos = posFromTouch(t.clientX)
-    dragPosRef.current = pos
-    applyLens(pos, true)
+  const clearPressed = () => {
+    barRef.current?.classList.remove('pressed')
+    lensRef.current?.classList.remove('pressed')
+    btnRefs.current.forEach((btn) => btn?.classList.remove('pressed-btn'))
   }
 
-  const onBarTouchMove = (e: TouchEvent) => {
-    if (dragPosRef.current === null) return
-    const t = e.touches[0]
-    if (!t) return
-    const pos = posFromTouch(t.clientX)
-    dragPosRef.current = pos
-    applyLens(pos, true)
+  const onBarPointerDown = (e: PointerEvent) => {
+    if (e.button !== 0 && e.pointerType === 'mouse') return
+    const pos = posFromX(e.clientX)
+    const pressedIdx = Math.round(pos)
+    barRef.current?.classList.add('pressed')
+    btnRefs.current[pressedIdx]?.classList.add('pressed-btn')
+    if (pressedIdx === activeIdx) lensRef.current?.classList.add('pressed')
+    dragRef.current = { active: false, startX: e.clientX, pos, prevX: e.clientX }
   }
 
-  const onBarTouchEnd = () => {
-    const pos = dragPosRef.current
-    if (pos === null) return
-    dragPosRef.current = null
-    const targetIdx = Math.round(pos)
+  const onBarPointerMove = (e: PointerEvent) => {
+    const d = dragRef.current
+    if (!d) return
+    if (!d.active && Math.abs(e.clientX - d.startX) > 6) {
+      d.active = true
+      lensRef.current?.classList.remove('pressed')
+      btnRefs.current.forEach((btn) => btn?.classList.remove('pressed-btn'))
+      barRef.current?.setPointerCapture?.(e.pointerId)
+    }
+    if (!d.active) return
+    const velocity = e.clientX - d.prevX
+    d.prevX = e.clientX
+    d.pos = posFromX(e.clientX)
+    applyLens(d.pos, true, velocity)
+  }
+
+  const onBarPointerUp = (e: PointerEvent) => {
+    clearPressed()
+    const d = dragRef.current
+    if (!d) return
+    dragRef.current = null
+    if (barRef.current?.hasPointerCapture?.(e.pointerId)) {
+      barRef.current.releasePointerCapture(e.pointerId)
+    }
+    if (!d.active) return
+    const targetIdx = Math.round(d.pos)
     applyLens(targetIdx, false)
     const target = TABS[targetIdx]
     if (target) setTab(target.id)
@@ -169,30 +187,38 @@ export default function App() {
       <nav
         ref={barRef}
         className="tabbar"
-        onTouchStart={onBarTouchStart}
-        onTouchMove={onBarTouchMove}
-        onTouchEnd={onBarTouchEnd}
-        onTouchCancel={onBarTouchEnd}
+        onPointerDown={onBarPointerDown}
+        onPointerMove={onBarPointerMove}
+        onPointerUp={onBarPointerUp}
+        onPointerCancel={onBarPointerUp}
       >
         <div ref={lensRef} className="tabbar-lens" aria-hidden="true" />
-        {TABS.map((t, idx) => (
+        {TABS.map((item, idx) => (
           <button
-            key={t.id}
+            key={item.id}
             ref={(el) => {
               btnRefs.current[idx] = el
             }}
-            style={{ '--tab-color': t.color } as CSSProperties}
+            style={{ '--tab-color': item.color } as CSSProperties}
             className={activeIdx === idx ? 'active' : ''}
-            onClick={() => setTab(t.id)}
+            onClick={() => setTab(item.id)}
           >
             <span className="tab-icon-wrap">
-              <span className="tab-icon">{t.icon}</span>
-              {t.id === 'import' && reviewCount > 0 && <span className="tab-badge">{reviewCount > 99 ? '99+' : reviewCount}</span>}
+              <span className="tab-icon">{item.icon}</span>
+              {item.id === 'import' && reviewCount > 0 && <span className="tab-badge">{reviewCount > 99 ? '99+' : reviewCount}</span>}
             </span>
-            <span>{t.label}</span>
+            <span>{t.tabs[item.id]}</span>
           </button>
         ))}
       </nav>
     </ToastProvider>
+  )
+}
+
+export default function App() {
+  return (
+    <LanguageProvider>
+      <AppContent />
+    </LanguageProvider>
   )
 }

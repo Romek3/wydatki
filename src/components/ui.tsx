@@ -1,8 +1,10 @@
 import { useEffect, useRef, type ReactNode, type TouchEvent } from 'react'
 import type { Category } from '../db'
 import { addMonths, formatMonth } from '../lib/format'
+import { useI18n } from '../lib/i18n'
 
 export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  const { t } = useI18n()
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
     window.addEventListener('keydown', onKey)
@@ -14,7 +16,7 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
       <div className="sheet" role="dialog" aria-label={title} onClick={(e) => e.stopPropagation()}>
         <div className="sheet-header">
           <h2>{title}</h2>
-          <button className="icon-btn" onClick={onClose} aria-label="Zamknij">
+          <button className="icon-btn" onClick={onClose} aria-label={t.common.close}>
             ✕
           </button>
         </div>
@@ -25,6 +27,7 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
 }
 
 export function MonthSwitcher({ month, onChange }: { month: string; onChange: (m: string) => void }) {
+  const { lang, t } = useI18n()
   const touch = useRef<{ x: number; y: number } | null>(null)
   const onTouchStart = (e: TouchEvent) => {
     const t = e.touches[0]
@@ -51,11 +54,11 @@ export function MonthSwitcher({ month, onChange }: { month: string; onChange: (m
 
   return (
     <div className="month-switcher" onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd}>
-      <button className="icon-btn" onClick={() => onChange(addMonths(month, -1))} aria-label="Poprzedni miesiąc">
+      <button className="icon-btn" onClick={() => onChange(addMonths(month, -1))} aria-label={t.common.prevMonth}>
         ‹
       </button>
-      <span>{formatMonth(month)}</span>
-      <button className="icon-btn" onClick={() => onChange(addMonths(month, 1))} aria-label="Następny miesiąc">
+      <span>{formatMonth(month, lang)}</span>
+      <button className="icon-btn" onClick={() => onChange(addMonths(month, 1))} aria-label={t.common.nextMonth}>
         ›
       </button>
     </div>

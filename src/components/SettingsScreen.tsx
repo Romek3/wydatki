@@ -1,9 +1,12 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useRef, useState } from 'react'
-import { db, getMeta, type Category, type Kind } from '../db'
+import { CURRENCIES, db, getMeta, type Account, type Category, type Currency, type Kind } from '../db'
+import { useAccounts } from '../lib/accounts'
 import { exportBackup, exportCSV, readBackup, restoreBackup } from '../lib/backup'
 import { useCategories } from '../lib/categories'
-import { newId } from '../lib/format'
+import { formatMoney, formatPlain, newId, parseSignedAmount } from '../lib/format'
+import { useI18n, type Lang } from '../lib/i18n'
+import { exportMoneyOkCsv, importMoneyOkCsv } from '../lib/moneyok'
 import { getThemeMode, setThemeMode, type ThemeMode } from '../lib/theme'
 import { useToast } from './Toast'
 import { CategorySelect } from './TransactionEditor'
@@ -16,6 +19,7 @@ type Draft = Omit<Category, 'id' | 'order'> & { id?: string; order?: number }
 
 function CategoryEditor({ draft, onClose }: { draft: Draft; onClose: () => void }) {
   const toast = useToast()
+  const { t } = useI18n()
   const { list } = useCategories()
   const [d, setD] = useState<Draft>(draft)
   const [moveTo, setMoveTo] = useState('')
@@ -32,41 +36,41 @@ function CategoryEditor({ draft, onClose }: { draft: Draft; onClose: () => void 
     const parentChanged = !isNew && draft.parentId !== d.parentId
     const order = isNew || parentChanged ? Math.max(-1, ...siblings.map((s) => s.order)) + 1 : (d.order ?? 0)
     await db.categories.put({ ...d, name, icon: d.icon.trim() || '⭐', id: d.id ?? newId(), order })
-    toast(isNew ? 'Dodano kategorię' : 'Zapisano kategorię')
+    toast(isNew ? t.settings.catAdded : t.settings.catSaved)
     onClose()
   }
 
   const remove = async () => {
     if (!draft.id) return
     if (children.length > 0) {
-      window.alert('Ta grupa ma podkategorie. Najpierw je usuń lub przenieś do innej grupy.')
+      window.alert(t.settings.hasChildrenAlert)
       return
     }
     if (txCount > 0 && !moveTo) {
-      window.alert(`Wybierz, dokąd przenieść ${txCount} transakcji z tej kategorii.`)
+      window.alert(t.settings.moveTxAlert(txCount))
       return
     }
-    if (!window.confirm(`Usunąć kategorię „${draft.name}”?`)) return
+    if (!window.confirm(t.settings.deleteCatConfirm(draft.name))) return
     await db.transaction('rw', [db.categories, db.transactions, db.budgets], async () => {
       if (txCount > 0) await db.transactions.where('categoryId').equals(draft.id!).modify({ categoryId: moveTo })
       await db.budgets.where('categoryId').equals(draft.id!).delete()
       await db.categories.delete(draft.id!)
     })
-    toast('Usunięto kategorię')
+    toast(t.settings.catDeleted)
     onClose()
   }
 
   return (
-    <Sheet title={isNew ? 'Nowa kategoria' : 'Edytuj kategorię'} onClose={onClose}>
+    <Sheet title={isNew ? t.settings.newCategoryTitle : t.settings.editCategoryTitle} onClose={onClose}>
       <div className="row gap center-v">
         <CatIcon cat={d} size={56} />
         <label className="field grow">
-          <span>Nazwa</span>
+          <span>{t.settings.name}</span>
           <input value={d.name} onChange={(e) => setD({ ...d, name: e.target.value })} autoFocus={isNew} />
         </label>
       </div>
       <label className="field">
-        <span>Ikona (emoji)</span>
+        <span>{t.settings.iconEmoji}</span>
         <input value={d.icon} onChange={(e) => setD({ ...d, icon: e.target.value })} maxLength={8} />
       </label>
       <div className="emoji-row">
@@ -82,9 +86,9 @@ function CategoryEditor({ draft, onClose }: { draft: Draft; onClose: () => void 
         ))}
       </div>
       <label className="field">
-        <span>Grupa nadrzędna</span>
+        <span>{t.settings.parentGroup}</span>
         <select value={d.parentId ?? ''} onChange={(e) => setD({ ...d, parentId: e.target.value || null })} disabled={children.length > 0}>
-          <option value="">— brak (kategoria główna) —</option>
+          <option value="">{t.settings.noParent}</option>
           {parents.map((p) => (
             <option key={p.id} value={p.id}>
               {p.icon} {p.name}
@@ -95,7 +99,7 @@ function CategoryEditor({ draft, onClose }: { draft: Draft; onClose: () => void 
 
       {!isNew && txCount > 0 && (
         <label className="field">
-          <span>Przy usuwaniu: przenieś {txCount} transakcji do</span>
+          <span>{t.settings.moveTxPrompt(txCount)}</span>
           <CategorySelect kind={d.kind} value={moveTo} onChange={setMoveTo} exclude={draft.id} />
         </label>
       )}
@@ -103,11 +107,11 @@ function CategoryEditor({ draft, onClose }: { draft: Draft; onClose: () => void 
       <div className="row gap">
         {!isNew && (
           <button className="btn danger" onClick={remove}>
-            Usuń
+            {t.common.delete}
           </button>
         )}
         <button className="btn primary grow" onClick={save} disabled={!d.name.trim()}>
-          Zapisz
+          {t.common.save}
         </button>
       </div>
     </Sheet>
@@ -115,6 +119,7 @@ function CategoryEditor({ draft, onClose }: { draft: Draft; onClose: () => void 
 }
 
 function CategoryManager() {
+  const { t } = useI18n()
   const { tree, list } = useCategories()
   const [kind, setKind] = useState<Kind>('expense')
   const [editing, setEditing] = useState<Draft | null>(null)
@@ -134,10 +139,10 @@ function CategoryManager() {
         <CatIcon cat={c} size={child ? 28 : 34} />
         <span>{c.name}</span>
       </button>
-      <button className="icon-btn small" onClick={() => move(c, -1)} aria-label="W górę">
+      <button className="icon-btn small" onClick={() => move(c, -1)} aria-label={t.settings.moveUpAria}>
         ↑
       </button>
-      <button className="icon-btn small" onClick={() => move(c, 1)} aria-label="W dół">
+      <button className="icon-btn small" onClick={() => move(c, 1)} aria-label={t.settings.moveDownAria}>
         ↓
       </button>
     </div>
@@ -145,13 +150,13 @@ function CategoryManager() {
 
   return (
     <section className="card">
-      <h3>Kategorie</h3>
+      <h3>{t.settings.categories}</h3>
       <div className="segmented">
         <button className={kind === 'expense' ? 'active' : ''} onClick={() => setKind('expense')}>
-          Wydatki
+          {t.common.expenses}
         </button>
         <button className={kind === 'income' ? 'active' : ''} onClick={() => setKind('income')}>
-          Przychody
+          {t.common.incomes}
         </button>
       </div>
       {tree(kind).map((g) => (
@@ -161,18 +166,132 @@ function CategoryManager() {
         </div>
       ))}
       <button className="btn" onClick={() => setEditing({ name: '', icon: '⭐', color: COLORS[7], parentId: null, kind })}>
-        + Nowa kategoria
+        {t.settings.newCategory}
       </button>
       {editing && <CategoryEditor draft={editing} onClose={() => setEditing(null)} />}
     </section>
   )
 }
 
+type AccDraft = Omit<Account, 'id' | 'order'> & { id?: string; order?: number }
+
+function AccountEditor({ draft, onClose }: { draft: AccDraft; onClose: () => void }) {
+  const toast = useToast()
+  const { t } = useI18n()
+  const { list } = useAccounts()
+  const [d, setD] = useState<AccDraft>(draft)
+  const [balStr, setBalStr] = useState(formatPlain(draft.initialBalance).replace(/,00$/, ''))
+  const isNew = !draft.id
+
+  const save = async () => {
+    const name = d.name.trim()
+    if (!name) return
+    const bal = balStr.trim() === '' ? 0 : parseSignedAmount(balStr)
+    if (bal === null) return
+    await db.accounts.put({
+      ...d,
+      id: d.id ?? newId(),
+      name,
+      icon: d.icon.trim() || '💳',
+      initialBalance: bal,
+      order: d.order ?? list.length,
+    })
+    toast(isNew ? t.accounts.added : t.accounts.saved)
+    onClose()
+  }
+
+  const remove = async () => {
+    if (!draft.id) return
+    if (!window.confirm(t.accounts.deleteConfirm(draft.name))) return
+    await db.accounts.delete(draft.id)
+    toast(t.accounts.deleted)
+    onClose()
+  }
+
+  return (
+    <Sheet title={isNew ? t.accounts.newTitle : t.accounts.editTitle} onClose={onClose}>
+      <div className="row gap center-v">
+        <CatIcon cat={d} size={56} />
+        <label className="field grow">
+          <span>{t.accounts.name}</span>
+          <input value={d.name} onChange={(e) => setD({ ...d, name: e.target.value })} autoFocus={isNew} />
+        </label>
+      </div>
+      <div className="row gap">
+        <label className="field grow">
+          <span>{t.accounts.currency}</span>
+          <select value={d.currency} onChange={(e) => setD({ ...d, currency: e.target.value as Currency })}>
+            {CURRENCIES.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field grow">
+          <span>{t.accounts.initialBalance}</span>
+          <input inputMode="decimal" value={balStr} onChange={(e) => setBalStr(e.target.value)} />
+        </label>
+      </div>
+      <div className="color-row">
+        {COLORS.map((c) => (
+          <button key={c} className={`color-dot ${d.color === c ? 'active' : ''}`} style={{ background: c }} onClick={() => setD({ ...d, color: c })} aria-label={c} />
+        ))}
+      </div>
+      {!isNew && (
+        <label className="row gap center-v" style={{ marginBottom: 12 }}>
+          <input type="checkbox" checked={!!d.archived} onChange={(e) => setD({ ...d, archived: e.target.checked })} style={{ width: 'auto' }} />
+          <span>{t.accounts.archived}</span>
+        </label>
+      )}
+      <div className="row gap">
+        {!isNew && list.length > 1 && (
+          <button className="btn danger" onClick={remove}>
+            {t.common.delete}
+          </button>
+        )}
+        <button className="btn primary grow" onClick={save} disabled={!d.name.trim()}>
+          {t.common.save}
+        </button>
+      </div>
+    </Sheet>
+  )
+}
+
+function AccountsManager() {
+  const { t } = useI18n()
+  const { list, balances } = useAccounts()
+  const [editing, setEditing] = useState<AccDraft | null>(null)
+
+  return (
+    <section className="card">
+      <h3>{t.accounts.title}</h3>
+      {list.map((a) => {
+        const bal = balances.get(a.id) ?? a.initialBalance
+        return (
+          <button key={a.id} className={`cat-row cat-row-main ${a.archived ? 'dim' : ''}`} onClick={() => setEditing(a)}>
+            <CatIcon cat={a} size={34} />
+            <span className="grow">{a.name}</span>
+            <span className="account-balance">{formatMoney(bal, a.currency)}</span>
+          </button>
+        )
+      })}
+      <button className="btn" onClick={() => setEditing({ name: '', currency: 'PLN', icon: '💳', color: COLORS[7], initialBalance: 0 })}>
+        {t.accounts.newAccount}
+      </button>
+      {editing && <AccountEditor draft={editing} onClose={() => setEditing(null)} />}
+    </section>
+  )
+}
+
 export function SettingsScreen() {
   const toast = useToast()
+  const { lang, setLang, locale, t } = useI18n()
   const { list } = useCategories()
+  const { active: activeAccounts } = useAccounts()
   const fileRef = useRef<HTMLInputElement>(null)
-  const [section, setSection] = useState<'menu' | 'categories'>('menu')
+  const moneyOkRef = useRef<HTMLInputElement>(null)
+  const [section, setSection] = useState<'menu' | 'categories' | 'accounts'>('menu')
   const [theme, setTheme] = useState<ThemeMode>(getThemeMode)
   const [persisted, setPersisted] = useState<boolean | null>(null)
   const info = useLiveQuery(async () => ({ last: await getMeta<number>('lastBackup'), count: await db.transactions.count() }), [])
@@ -189,24 +308,24 @@ export function SettingsScreen() {
   const onRestore = async (file: File) => {
     try {
       const data = await readBackup(file)
-      const when = new Date(data.exportedAt).toLocaleString('pl-PL')
-      if (!window.confirm(`Przywrócić kopię z ${when}? (${data.transactions.length} transakcji)\n\nObecne dane na tym urządzeniu zostaną zastąpione.`)) return
+      const when = new Date(data.exportedAt).toLocaleString(locale)
+      if (!window.confirm(t.settings.restoreConfirm(when, data.transactions.length))) return
       await restoreBackup(data)
-      toast('Przywrócono kopię')
+      toast(t.settings.restoreSuccess)
     } catch (e) {
-      window.alert(`Nie udało się wczytać kopii: ${(e as Error).message}`)
+      window.alert(t.settings.restoreFailed((e as Error).message))
     }
   }
 
-  if (section === 'categories') {
+  if (section === 'categories' || section === 'accounts') {
     return (
       <div className="screen">
         <div className="sub-header">
           <button className="back-btn" onClick={() => setSection('menu')}>
-            ‹ Ustawienia
+            ‹ {t.tabs.settings}
           </button>
         </div>
-        <CategoryManager />
+        {section === 'categories' ? <CategoryManager /> : <AccountsManager />}
       </div>
     )
   }
@@ -215,22 +334,29 @@ export function SettingsScreen() {
     <div className="screen">
       <section className="card">
         <button className="menu-item" onClick={() => setSection('categories')}>
-          <span className="menu-item-title">🗂️ Kategorie</span>
+          <span className="menu-item-title">{t.settings.categoriesMenu}</span>
           <span className="menu-item-right">
             <span>{list.length}</span>
+            <span className="menu-chev">›</span>
+          </span>
+        </button>
+        <button className="menu-item" onClick={() => setSection('accounts')}>
+          <span className="menu-item-title">{t.accounts.menu}</span>
+          <span className="menu-item-right">
+            <span>{activeAccounts.length}</span>
             <span className="menu-chev">›</span>
           </span>
         </button>
       </section>
 
       <section className="card">
-        <h3>Wygląd</h3>
+        <h3>{t.settings.appearance}</h3>
         <div className="segmented">
           {(
             [
-              ['auto', 'Auto'],
-              ['light', 'Jasny'],
-              ['dark', 'Ciemny'],
+              ['auto', t.settings.themeAuto],
+              ['light', t.settings.themeLight],
+              ['dark', t.settings.themeDark],
             ] as const
           ).map(([id, label]) => (
             <button key={id} className={theme === id ? 'active' : ''} onClick={() => changeTheme(id)}>
@@ -238,29 +364,67 @@ export function SettingsScreen() {
             </button>
           ))}
         </div>
-        <p className="hint">W trybie Auto motyw zmienia się automatycznie wraz z ustawieniem systemu (iOS / macOS).</p>
+        <p className="hint">{t.settings.appearanceHint}</p>
       </section>
 
       <section className="card">
-        <h3>Kopia zapasowa</h3>
-        <p className="hint">
-          Dane są zapisane tylko na tym urządzeniu. Na iPhonie wybierz „Zachowaj w Plikach” → iCloud Drive. Przywrócisz kopię z tego samego pliku, także na
-          innym urządzeniu.
-        </p>
+        <h3>{t.settings.language}</h3>
+        <div className="segmented">
+          {(
+            [
+              ['pl', 'Polski'],
+              ['uk', 'Українська'],
+              ['en', 'English'],
+            ] as const satisfies readonly [Lang, string][]
+          ).map(([id, label]) => (
+            <button key={id} className={lang === id ? 'active' : ''} onClick={() => setLang(id)}>
+              {label}
+            </button>
+          ))}
+        </div>
+        <p className="hint">{t.settings.languageHint}</p>
+      </section>
+
+      <section className="card">
+        <h3>{t.settings.backup}</h3>
+        <p className="hint">{t.settings.backupHint}</p>
         <p className="muted small">
-          Ostatnia kopia: {info?.last ? new Date(info.last).toLocaleString('pl-PL') : 'nigdy'} · transakcji: {info?.count ?? 0}
+          {t.settings.backupMeta(info?.last ? new Date(info.last).toLocaleString(locale) : t.settings.never, info?.count ?? 0)}
         </p>
         <div className="stack">
-          <button className="btn primary" onClick={() => exportBackup().then((ok) => ok && toast('Kopia zapisana')).catch((e) => window.alert(e.message))}>
-            Zapisz kopię zapasową
+          <button className="btn primary" onClick={() => exportBackup().then((ok) => ok && toast(t.common.backupSaved)).catch((e) => window.alert(e.message))}>
+            {t.settings.saveBackup}
           </button>
           <button className="btn" onClick={() => fileRef.current?.click()}>
-            Przywróć z pliku…
+            {t.settings.restoreFromFile}
           </button>
           <button className="btn" onClick={() => exportCSV().catch((e) => window.alert(e.message))}>
-            Eksportuj transakcje do CSV (Numbers)
+            {t.settings.exportCsv}
+          </button>
+          <button className="btn" onClick={() => moneyOkRef.current?.click()}>
+            {t.moneyok.importBtn}
+          </button>
+          <button className="btn" onClick={() => exportMoneyOkCsv().then((ok) => ok && toast(t.moneyok.exportDone)).catch((e) => window.alert(e.message))}>
+            {t.moneyok.exportBtn}
           </button>
         </div>
+        <input
+          ref={moneyOkRef}
+          type="file"
+          accept=".csv,.tsv,text/csv,text/tab-separated-values"
+          hidden
+          onChange={async (e) => {
+            const f = e.target.files?.[0]
+            e.target.value = ''
+            if (!f) return
+            try {
+              const res = await importMoneyOkCsv(f)
+              toast(t.moneyok.importDone(res.added, res.duplicates, res.accountsCreated, res.categoriesCreated))
+            } catch (err) {
+              window.alert(t.moneyok.importFailed((err as Error).message))
+            }
+          }}
+        />
         <input
           ref={fileRef}
           type="file"
@@ -275,10 +439,8 @@ export function SettingsScreen() {
       </section>
 
       <section className="card">
-        <h3>O aplikacji</h3>
-        <p className="muted small">
-          Wydatki domowe v0.1 · Pamięć trwała: {persisted === null ? 'nieznana' : persisted ? 'tak' : 'nie (zainstaluj na ekranie początkowym)'}
-        </p>
+        <h3>{t.settings.about}</h3>
+        <p className="muted small">{t.settings.aboutText(persisted)}</p>
       </section>
     </div>
   )
