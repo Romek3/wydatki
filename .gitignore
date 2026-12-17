@@ -9,6 +9,10 @@ lerna-debug.log*
 
 node_modules
 dist
+
+# Sekrety (klucze, hasła) — nie wysyłamy do GitHuba
+.env
+.env.*
 dist-ssr
 *.local
 
