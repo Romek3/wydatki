@@ -1,4 +1,4 @@
-import Dexie, { type EntityTable } from 'dexie'
+import Dexie, { type EntityTable, type Table } from 'dexie'
 import { DEFAULT_ACCOUNTS, DEFAULT_CATEGORIES, DEFAULT_RULES } from './seed'
 
 export type Currency = 'PLN' | 'EUR' | 'CZK' | 'USD' | 'UAH'
@@ -78,6 +78,15 @@ export interface Meta {
   value: unknown
 }
 
+/** Kolejka zmian czekających na wysłanie do chmury (klucz: tabela + id rekordu). */
+export interface OutboxItem {
+  table: SyncTable
+  id: string
+  ts: number
+}
+
+export type SyncTable = 'categories' | 'transactions' | 'budgets' | 'rules' | 'accounts'
+
 export const db = new Dexie('wydatki') as Dexie & {
   categories: EntityTable<Category, 'id'>
   transactions: EntityTable<Transaction, 'id'>
@@ -85,6 +94,7 @@ export const db = new Dexie('wydatki') as Dexie & {
   rules: EntityTable<Rule, 'id'>
   accounts: EntityTable<Account, 'id'>
   meta: EntityTable<Meta, 'key'>
+  outbox: Table<OutboxItem, [string, string]>
 }
 
 db.version(1).stores({
@@ -109,6 +119,16 @@ db.version(2)
       await tx.table('accounts').bulkAdd(DEFAULT_ACCOUNTS)
     }
   })
+
+db.version(3).stores({
+  categories: 'id, parentId, kind, order',
+  transactions: 'id, date, categoryId, status, importKey, createdAt, accountId',
+  budgets: 'id, month, categoryId',
+  rules: 'id, categoryId',
+  accounts: 'id, currency, order',
+  meta: 'key',
+  outbox: '[table+id], ts',
+})
 
 db.on('populate', (tx) => {
   tx.table('categories').bulkAdd(DEFAULT_CATEGORIES)

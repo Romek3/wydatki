@@ -1,6 +1,7 @@
 import { db, setMeta, type Account, type Budget, type Category, type Rule, type Transaction } from '../db'
 import { DEFAULT_ACCOUNTS } from '../seed'
 import { formatPlain, todayISO } from './format'
+import { markAllDirty } from './sync'
 import { getTranslations } from './i18n'
 
 interface BackupFile {
@@ -68,6 +69,8 @@ export async function readBackup(file: File): Promise<BackupFile> {
 }
 
 export async function restoreBackup(data: BackupFile) {
+  // `clear()` nie uruchamia hooków usuwania — zaznaczamy stare rekordy do synchronizacji (znikną z chmury).
+  await markAllDirty()
   await db.transaction('rw', [db.categories, db.transactions, db.budgets, db.rules, db.accounts], async () => {
     await Promise.all([db.categories.clear(), db.transactions.clear(), db.budgets.clear(), db.rules.clear(), db.accounts.clear()])
     await db.categories.bulkAdd(data.categories)

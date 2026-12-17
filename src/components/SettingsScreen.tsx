@@ -9,6 +9,7 @@ import { useI18n, type Lang } from '../lib/i18n'
 import { exportMoneyOkCsv, importMoneyOkCsv } from '../lib/moneyok'
 import { getThemeMode, setThemeMode, type ThemeMode } from '../lib/theme'
 import { useToast } from './Toast'
+import { SyncCard } from './SyncCard'
 import { CategorySelect } from './TransactionEditor'
 import { CatIcon, Sheet } from './ui'
 
@@ -384,6 +385,8 @@ export function SettingsScreen() {
         </div>
         <p className="hint">{t.settings.languageHint}</p>
       </section>
+
+      <SyncCard />
 
       <section className="card">
         <h3>{t.settings.backup}</h3>

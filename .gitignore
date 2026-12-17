@@ -13,6 +13,7 @@ dist
 # Sekrety (klucze, hasła) — nie wysyłamy do GitHuba
 .env
 .env.*
+!.env.example
 dist-ssr
 *.local
 
