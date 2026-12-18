@@ -69,7 +69,7 @@ export async function readBackup(file: File): Promise<BackupFile> {
 }
 
 export async function restoreBackup(data: BackupFile) {
-  // `clear()` nie uruchamia hooków usuwania — zaznaczamy stare rekordy do synchronizacji (znikną z chmury).
+  // Zaznaczamy obecne rekordy przed podmianą, aby usunięte pozycje zniknęły również z chmury.
   await markAllDirty()
   await db.transaction('rw', [db.categories, db.transactions, db.budgets, db.rules, db.accounts], async () => {
     await Promise.all([db.categories.clear(), db.transactions.clear(), db.budgets.clear(), db.rules.clear(), db.accounts.clear()])

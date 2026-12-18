@@ -165,3 +165,11 @@ export async function ensureDefaultRules() {
   }
   await setMeta('rulesSeeded', true)
 }
+
+export async function ensureDefaults(options?: { seedRules?: boolean }) {
+  await ensureDefaultCategories()
+  await ensureDefaultAccount()
+  if (options?.seedRules ?? true) {
+    await ensureDefaultRules()
+  }
+}

@@ -1,7 +1,7 @@
 import type { RealtimeChannel, Session } from '@supabase/supabase-js'
 import Dexie from 'dexie'
 import { useSyncExternalStore } from 'react'
-import { db, getMeta, setMeta, type SyncTable } from '../db'
+import { db, ensureDefaults, getMeta, setMeta, type SyncTable } from '../db'
 import { supabase } from './supabase'
 
 /**
@@ -46,17 +46,36 @@ export function useSyncState(): SyncState {
 
 /** Klucze „tabela:id” zmieniane właśnie przez pull — nie wrzucamy ich do outboxa. */
 const suppressed = new Set<string>()
+/** Blokada globalna podczas lokalnego czyszczenia bazy (np. wylogowanie / zmiana konta). */
+let suppressAll = false
 let hooksInstalled = false
 
+const pendingOutbox = new Map<string, { table: SyncTable; id: string; ts: number }>()
+let flushOutboxPromise: Promise<void> | null = null
+
+function flushOutbox(): Promise<void> {
+  if (flushOutboxPromise) return flushOutboxPromise
+  flushOutboxPromise = Promise.resolve()
+    .then(async () => {
+      while (pendingOutbox.size > 0) {
+        const batch = [...pendingOutbox.values()]
+        pendingOutbox.clear()
+        if (suppressAll) continue
+        await Dexie.ignoreTransaction(() => db.outbox.bulkPut(batch))
+        schedulePush()
+      }
+    })
+    .catch(() => {})
+    .finally(() => {
+      flushOutboxPromise = null
+    })
+  return flushOutboxPromise
+}
+
 function queue(table: SyncTable, id: string) {
-  if (suppressed.has(`${table}:${id}`)) return
-  // Poza bieżącą transakcją, żeby nie wymagać `outbox` w zakresie każdej db.transaction(...).
-  Dexie.ignoreTransaction(() => {
-    db.outbox
-      .put({ table, id, ts: Date.now() })
-      .then(() => schedulePush())
-      .catch(() => {})
-  })
+  if (suppressAll || suppressed.has(`${table}:${id}`)) return
+  pendingOutbox.set(`${table}:${id}`, { table, id, ts: Date.now() })
+  void flushOutbox()
 }
 
 function installHooks() {
@@ -76,81 +95,91 @@ function installHooks() {
   }
 }
 
-/** Zaznacza wszystkie rekordy (obecne w tabelach) do wysłania — np. przy pierwszym logowaniu. */
+/** Zaznacza wszystkie rekordy (obecne w tabelach) do wysłania — np. przy odtworzeniu kopii. */
 export async function markAllDirty() {
   const ts = Date.now()
   for (const name of SYNC_TABLES) {
     const keys = (await db.table(name).toCollection().primaryKeys()) as string[]
-    await db.outbox.bulkPut(keys.map((id) => ({ table: name, id: String(id), ts })))
+    if (keys.length > 0) {
+      await db.outbox.bulkPut(keys.map((id) => ({ table: name, id: String(id), ts })))
+    }
   }
 }
 
 // ---------- push ----------
 
-let pushing = false
+let pushPromise: Promise<void> | null = null
 let pushAgain = false
 let pushTimer: number | undefined
 
 function schedulePush() {
-  if (state.status === 'off') return
+  if (state.status === 'off' || suppressAll) return
   window.clearTimeout(pushTimer)
   pushTimer = window.setTimeout(() => void push().catch(() => {}), 1500)
 }
 
-async function push() {
+async function runPushOnce() {
+  if (flushOutboxPromise) await flushOutboxPromise
   const uid = currentUid
   if (!supabase || !uid) return
-  if (pushing) {
+  const items = await db.outbox.toArray()
+  if (items.length === 0) return
+  setState({ status: 'syncing', error: null })
+  for (const name of SYNC_TABLES) {
+    const mine = items.filter((i) => i.table === name)
+    for (let i = 0; i < mine.length; i += BATCH) {
+      if (currentUid !== uid) return
+      const chunk = mine.slice(i, i + BATCH)
+      const rows = await db.table(name).bulkGet(chunk.map((c) => c.id))
+      const payload = chunk.map((c, idx) => {
+        const row = rows[idx] as { id: string } | undefined
+        return row
+          ? { user_id: uid, id: c.id, data: row, deleted: false }
+          : { user_id: uid, id: c.id, data: { id: c.id }, deleted: true }
+      })
+      const { error } = await supabase.from(name).upsert(payload, { onConflict: 'user_id,id' })
+      if (error) throw error
+      // Usuń z kolejki tylko te wpisy, które nie zmieniły się w trakcie wysyłania.
+      await db.transaction('rw', db.outbox, async () => {
+        for (const c of chunk) {
+          const cur = await db.outbox.get([c.table, c.id])
+          if (cur && cur.ts === c.ts) await db.outbox.delete([c.table, c.id])
+        }
+      })
+    }
+  }
+  setState({ status: 'idle', lastSync: Date.now() })
+}
+
+async function push(): Promise<void> {
+  if (!supabase || !currentUid) return
+  if (pushPromise) {
     pushAgain = true
-    return
+    return pushPromise
   }
-  pushing = true
-  try {
-    const items = await db.outbox.toArray()
-    if (items.length === 0) return
-    setState({ status: 'syncing', error: null })
-    for (const name of SYNC_TABLES) {
-      const mine = items.filter((i) => i.table === name)
-      for (let i = 0; i < mine.length; i += BATCH) {
-        const chunk = mine.slice(i, i + BATCH)
-        const rows = await db.table(name).bulkGet(chunk.map((c) => c.id))
-        const payload = chunk.map((c, idx) => {
-          const row = rows[idx] as { id: string } | undefined
-          return row
-            ? { user_id: uid, id: c.id, data: row, deleted: false }
-            : { user_id: uid, id: c.id, data: { id: c.id }, deleted: true }
-        })
-        const { error } = await supabase.from(name).upsert(payload, { onConflict: 'user_id,id' })
-        if (error) throw error
-        // Usuń z kolejki tylko te wpisy, które nie zmieniły się w trakcie wysyłania.
-        await db.transaction('rw', db.outbox, async () => {
-          for (const c of chunk) {
-            const cur = await db.outbox.get([c.table, c.id])
-            if (cur && cur.ts === c.ts) await db.outbox.delete([c.table, c.id])
-          }
-        })
-      }
+  pushPromise = (async () => {
+    try {
+      do {
+        pushAgain = false
+        await runPushOnce()
+      } while (pushAgain && supabase && currentUid)
+    } catch (e) {
+      setState({ status: navigator.onLine ? 'error' : 'offline', error: (e as Error).message })
+      throw e
+    } finally {
+      pushPromise = null
     }
-    setState({ status: 'idle', lastSync: Date.now() })
-  } catch (e) {
-    setState({ status: navigator.onLine ? 'error' : 'offline', error: (e as Error).message })
-    throw e
-  } finally {
-    pushing = false
-    if (pushAgain) {
-      pushAgain = false
-      schedulePush()
-    }
-  }
+  })()
+  return pushPromise
 }
 
 // ---------- pull ----------
 
-let pulling = false
+let pullPromise: Promise<void> | null = null
 let pullTimer: number | undefined
 
 function schedulePull(delay = 400) {
-  if (state.status === 'off') return
+  if (state.status === 'off' || suppressAll) return
   window.clearTimeout(pullTimer)
   pullTimer = window.setTimeout(() => void pull().catch(() => {}), delay)
 }
@@ -162,45 +191,68 @@ interface RemoteRow {
   updated_at: string
 }
 
-async function pull() {
+async function pull(): Promise<void> {
   const uid = currentUid
-  if (!supabase || !uid || pulling) return
-  pulling = true
-  try {
-    setState({ status: 'syncing', error: null })
-    const cursorKey = `syncCursor:${uid}`
-    for (const name of SYNC_TABLES) {
-      let cursor = (await getMeta<Record<string, string>>(cursorKey))?.[name] ?? null
-      for (;;) {
-        let q = supabase.from(name).select('id,data,deleted,updated_at').order('updated_at', { ascending: true }).limit(1000)
-        if (cursor) q = q.gte('updated_at', cursor)
-        const { data, error } = await q
-        if (error) throw error
-        const rows = (data ?? []) as RemoteRow[]
-        if (rows.length === 0) break
-        await applyRemote(name, rows)
-        const last = rows[rows.length - 1].updated_at
-        const advanced = last !== cursor
-        cursor = last
-        const all = (await getMeta<Record<string, string>>(cursorKey)) ?? {}
-        await setMeta(cursorKey, { ...all, [name]: cursor })
-        if (rows.length < 1000 || !advanced) break
+  if (!supabase || !uid) return
+  if (pullPromise) return pullPromise
+  pullPromise = (async () => {
+    try {
+      if (flushOutboxPromise) await flushOutboxPromise
+      setState({ status: 'syncing', error: null })
+      const cursorKey = `syncCursor:${uid}`
+      const initKey = `initialPullDone:${uid}`
+      let totalRemoteRows = 0
+
+      for (const name of SYNC_TABLES) {
+        let cursor = (await getMeta<Record<string, string>>(cursorKey))?.[name] ?? null
+        for (;;) {
+          if (currentUid !== uid) return
+          let q = supabase
+            .from(name)
+            .select('id,data,deleted,updated_at')
+            .order('updated_at', { ascending: true })
+            .order('id', { ascending: true })
+            .limit(1000)
+          if (cursor) q = q.gte('updated_at', cursor)
+          const { data, error } = await q
+          if (error) throw error
+          const rows = (data ?? []) as RemoteRow[]
+          if (rows.length === 0) break
+          totalRemoteRows += rows.length
+          await applyRemote(name, rows)
+          const last = rows[rows.length - 1].updated_at
+          const advanced = last !== cursor
+          cursor = last
+          const all = (await getMeta<Record<string, string>>(cursorKey)) ?? {}
+          await setMeta(cursorKey, { ...all, [name]: cursor })
+          if (rows.length < 1000 || !advanced) break
+        }
       }
+
+      if (!(await getMeta<boolean>(initKey))) {
+        await setMeta(initKey, true)
+        const isBrandNewCloud = totalRemoteRows === 0
+        await ensureDefaults({ seedRules: isBrandNewCloud })
+        if (flushOutboxPromise) await flushOutboxPromise
+      }
+
+      setState({ status: 'idle', lastSync: Date.now() })
+    } catch (e) {
+      setState({ status: navigator.onLine ? 'error' : 'offline', error: (e as Error).message })
+      throw e
+    } finally {
+      pullPromise = null
     }
-    setState({ status: 'idle', lastSync: Date.now() })
-  } catch (e) {
-    setState({ status: navigator.onLine ? 'error' : 'offline', error: (e as Error).message })
-    throw e
-  } finally {
-    pulling = false
-  }
+  })()
+  return pullPromise
 }
 
 async function applyRemote(name: SyncTable, rows: RemoteRow[]) {
   const dirty = new Set((await db.outbox.toArray()).filter((o) => o.table === name).map((o) => o.id))
   const toPut = rows.filter((r) => !r.deleted && !dirty.has(r.id))
   const toDelete = rows.filter((r) => r.deleted && !dirty.has(r.id)).map((r) => r.id)
-  for (const r of [...toPut, ...toDelete.map((id) => ({ id }))]) suppressed.add(`${name}:${r.id}`)
+  const keys = [...toPut.map((r) => `${name}:${r.id}`), ...toDelete.map((id) => `${name}:${id}`)]
+  for (const k of keys) suppressed.add(k)
   try {
     const table = db.table(name)
     await db.transaction('rw', table, async () => {
@@ -208,7 +260,7 @@ async function applyRemote(name: SyncTable, rows: RemoteRow[]) {
       if (toDelete.length) await table.bulkDelete(toDelete)
     })
   } finally {
-    suppressed.clear()
+    for (const k of keys) suppressed.delete(k)
   }
 }
 
@@ -251,12 +303,30 @@ async function onSession(session: Session | null) {
     }
     await wipeLocal()
   }
+
   const firstTime = prevUser !== uid
+  if (firstTime) {
+    if (flushOutboxPromise) await flushOutboxPromise
+    const [txCount, budgetCount, outboxCount] = await Promise.all([
+      db.transactions.count(),
+      db.budgets.count(),
+      db.outbox.count(),
+    ])
+    const hasOfflineUserData = !prevUser && (txCount > 0 || budgetCount > 0)
+    if (!hasOfflineUserData && outboxCount === 0) {
+      // Czyste urządzenie (lub świeżo po wylogowaniu) — usuń ewentualne rekordy startowe z `populate`,
+      // żeby nie trafiły do outboxa i nie nadpisały danych z chmury (np. salda konta domyślnego).
+      await wipeLocal()
+    } else if (hasOfflineUserData) {
+      await markAllDirty()
+    }
+    await db.meta.delete(`syncCursor:${uid}`)
+    await db.meta.delete(`initialPullDone:${uid}`)
+  }
+
   await setMeta('syncUser', uid)
-  if (firstTime) await db.meta.delete(`syncCursor:${uid}`)
   currentUid = uid
   setState({ status: 'syncing', email: session.user.email ?? null, error: null })
-  if (firstTime) await markAllDirty()
   try {
     await pull()
     await push()
@@ -267,10 +337,30 @@ async function onSession(session: Session | null) {
 }
 
 async function wipeLocal() {
+  window.clearTimeout(pushTimer)
+  window.clearTimeout(pullTimer)
+  suppressAll = true
+  pendingOutbox.clear()
   suppressed.clear()
-  await db.transaction('rw', [db.categories, db.transactions, db.budgets, db.rules, db.accounts, db.outbox], async () => {
-    await Promise.all([db.categories.clear(), db.transactions.clear(), db.budgets.clear(), db.rules.clear(), db.accounts.clear(), db.outbox.clear()])
-  })
+  try {
+    if (flushOutboxPromise) await flushOutboxPromise
+    pendingOutbox.clear()
+    await db.transaction('rw', [db.categories, db.transactions, db.budgets, db.rules, db.accounts, db.outbox], async () => {
+      await Promise.all([
+        db.categories.clear(),
+        db.transactions.clear(),
+        db.budgets.clear(),
+        db.rules.clear(),
+        db.accounts.clear(),
+        db.outbox.clear(),
+      ])
+    })
+    await db.outbox.clear()
+    await db.meta.delete('rulesSeeded')
+  } finally {
+    pendingOutbox.clear()
+    suppressAll = false
+  }
 }
 
 export function syncNow() {
@@ -315,19 +405,36 @@ export async function signUp(email: string, password: string) {
   return { needsConfirm: !data.session }
 }
 
-export async function signOut() {
-  if (!supabase) return
+export async function signOut(unsyncedWarningMsg?: string): Promise<boolean> {
+  if (!supabase) return false
+  window.clearTimeout(pushTimer)
+  window.clearTimeout(pullTimer)
+  if (flushOutboxPromise) await flushOutboxPromise
   try {
     await push()
   } catch {
-    /* якщо офлайн, все одно виходимо */
+    /* sprawdzimy poniżej, czy coś zostało w outboxie */
   }
+  if (flushOutboxPromise) await flushOutboxPromise
+  const unsent = await db.outbox.count()
+  if (unsent > 0) {
+    const msg =
+      unsyncedWarningMsg ??
+      `Masz niezsynchronizowane zmiany (${unsent}). Wylogowanie usunie je z tego urządzenia. Kontynuować?`
+    if (!window.confirm(msg)) return false
+  }
+  const uid = currentUid
   currentUid = null
   stopRealtime()
   await supabase.auth.signOut()
   await wipeLocal()
   await db.meta.delete('syncUser')
+  if (uid) {
+    await db.meta.delete(`syncCursor:${uid}`)
+    await db.meta.delete(`initialPullDone:${uid}`)
+  }
   setState({ status: 'off', email: null, lastSync: null, error: null, passwordRecovery: false })
+  return true
 }
 
 export async function resetPassword(email: string) {

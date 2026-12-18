@@ -14,6 +14,7 @@ const T: Record<Lang, Record<string, string>> = {
     last: 'Ostatnio',
     noConfig: 'Brak konfiguracji Supabase (.env) — synchronizacja niedostępna.',
     signOutConfirm: 'Wylogować? Lokalne dane zostaną usunięte z tego urządzenia (zostaną w chmurze).',
+    unsyncedConfirm: 'Nie udało się wysłać wszystkich zmian do chmury. Wylogowanie bez internetu spowoduje ich utratę. Wylogować mimo to?',
   },
   uk: {
     title: 'Акаунт і синхронізація',
@@ -27,6 +28,7 @@ const T: Record<Lang, Record<string, string>> = {
     last: 'Востаннє',
     noConfig: 'Немає конфігурації Supabase (.env) — синхронізація недоступна.',
     signOutConfirm: 'Вийти? Локальні дані будуть видалені з цього пристрою (вони залишаться в хмарі).',
+    unsyncedConfirm: 'Не всі зміни вдалося відправити в хмару. Вихід зараз призведе до їх втрати. Все одно вийти?',
   },
   en: {
     title: 'Account & Sync',
@@ -40,6 +42,7 @@ const T: Record<Lang, Record<string, string>> = {
     last: 'Last sync',
     noConfig: 'Supabase is not configured (.env) — sync unavailable.',
     signOutConfirm: 'Sign out? Local data will be removed from this device (it stays in the cloud).',
+    unsyncedConfirm: 'Not all changes could be uploaded to the cloud. Signing out now will lose them. Sign out anyway?',
   },
 }
 
@@ -69,7 +72,7 @@ export function SyncCard() {
             <button className="btn primary" onClick={syncNow} disabled={sync.status === 'syncing'}>
               {s.syncNow}
             </button>
-            <button className="btn" onClick={() => window.confirm(s.signOutConfirm) && void signOut()}>
+            <button className="btn" onClick={() => window.confirm(s.signOutConfirm) && void signOut(s.unsyncedConfirm)}>
               {s.signOut}
             </button>
           </div>

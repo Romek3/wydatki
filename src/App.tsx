@@ -7,7 +7,7 @@ import { ImportScreen } from './components/ImportScreen'
 import { SettingsScreen } from './components/SettingsScreen'
 import { ToastProvider } from './components/Toast'
 import { TransactionsScreen } from './components/TransactionsScreen'
-import { db, ensureDefaultAccount, ensureDefaultCategories, ensureDefaultRules } from './db'
+import { db, ensureDefaults } from './db'
 import { LanguageProvider, useI18n } from './lib/i18n'
 import { syncAvailable, useSyncState } from './lib/sync'
 
@@ -86,9 +86,9 @@ function AppContent() {
   const dragRef = useRef<{ active: boolean; startX: number; pos: number; prevX: number } | null>(null)
 
   useEffect(() => {
-    ensureDefaultCategories().catch(() => {})
-    ensureDefaultRules().catch(() => {})
-    ensureDefaultAccount().catch(() => {})
+    if (!syncAvailable) {
+      ensureDefaults().catch(() => {})
+    }
   }, [])
 
   const activeIdx = TABS.findIndex((t) => t.id === tab)

@@ -47,6 +47,14 @@ const INCOME_ALIASES: Record<string, string> = {
   'inne przychody': 'przychody-inne',
 }
 
+const GROUP_PRESETS: Record<string, { icon: string; color: string }> = {
+  zakupy: { icon: '🛒', color: '#c2397f' },
+  media: { icon: '📺', color: '#c2397f' },
+  mieszkanie: { icon: '🏠', color: '#c2397f' },
+  'podróże': { icon: '🌴', color: '#c2397f' },
+  auto: { icon: '🚗', color: '#c2397f' },
+}
+
 const PRESET_NEW_CATEGORIES: Record<string, { icon: string; color: string; parentId: string | null }> = {
   'przekąski/praca': { icon: '🥨', color: '#e08a2e', parentId: 'zakupy' },
   'glovo': { icon: '🛵', color: '#f59e0b', parentId: null },
@@ -187,9 +195,26 @@ export async function importMoneyOkCsv(file: File): Promise<{
     if (direct) return direct
 
     let parentId: string | null = null
-    if (rawGroup.trim()) {
-      const parent = catByKey.get(`${kind}:${norm(rawGroup)}`)
-      if (parent) parentId = parent.id
+    const grpTrimmed = rawGroup.trim()
+    if (grpTrimmed && norm(grpTrimmed) !== nName) {
+      const grpKey = `${kind}:${norm(grpTrimmed)}`
+      let parent = catByKey.get(grpKey)
+      if (!parent) {
+        const gPreset = GROUP_PRESETS[norm(grpTrimmed)]
+        parent = {
+          id: newId(),
+          name: grpTrimmed,
+          parentId: null,
+          icon: gPreset?.icon ?? '📁',
+          color: gPreset?.color ?? '#c2397f',
+          order: existingCats.length + newCategories.length,
+          kind,
+        }
+        catById.set(parent.id, parent)
+        catByKey.set(grpKey, parent)
+        newCategories.push(parent)
+      }
+      parentId = parent.id
     }
     const preset = PRESET_NEW_CATEGORIES[nName]
     if (!parentId && preset?.parentId && catById.has(preset.parentId)) {
