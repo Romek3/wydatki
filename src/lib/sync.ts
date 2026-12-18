@@ -22,9 +22,10 @@ export interface SyncState {
   email: string | null
   lastSync: number | null
   error: string | null
+  passwordRecovery: boolean
 }
 
-let state: SyncState = { status: 'off', email: null, lastSync: null, error: null }
+let state: SyncState = { status: 'off', email: null, lastSync: null, error: null, passwordRecovery: false }
 const listeners = new Set<() => void>()
 function setState(patch: Partial<SyncState>) {
   state = { ...state, ...patch }
@@ -277,7 +278,10 @@ export function syncNow() {
 export function initSync() {
   installHooks()
   if (!supabase) return
-  supabase.auth.onAuthStateChange((_event, session) => {
+  supabase.auth.onAuthStateChange((event, session) => {
+    if (event === 'PASSWORD_RECOVERY') {
+      setState({ passwordRecovery: true })
+    }
     // Nie wywołujemy tu zapytań bezpośrednio (zalecenie Supabase) — odraczamy.
     window.setTimeout(() => void onSession(session), 0)
   })
@@ -309,6 +313,20 @@ export async function signUp(email: string, password: string) {
 export async function signOut() {
   if (!supabase) return
   await supabase.auth.signOut()
+}
+
+export async function resetPassword(email: string) {
+  if (!supabase) throw new Error('Brak konfiguracji Supabase')
+  const redirectTo = window.location.origin + import.meta.env.BASE_URL
+  const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo })
+  if (error) throw error
+}
+
+export async function updatePassword(password: string) {
+  if (!supabase) throw new Error('Brak konfiguracji Supabase')
+  const { error } = await supabase.auth.updateUser({ password })
+  if (error) throw error
+  setState({ passwordRecovery: false })
 }
 
 export const syncAvailable = Boolean(supabase)
