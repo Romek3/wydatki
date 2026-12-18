@@ -1,6 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
 import { AddScreen } from './components/AddScreen'
+import { AuthScreen } from './components/AuthScreen'
 import { BudgetScreen } from './components/BudgetScreen'
 import { ImportScreen } from './components/ImportScreen'
 import { SettingsScreen } from './components/SettingsScreen'
@@ -8,6 +9,7 @@ import { ToastProvider } from './components/Toast'
 import { TransactionsScreen } from './components/TransactionsScreen'
 import { db, ensureDefaultAccount, ensureDefaultRules } from './db'
 import { LanguageProvider, useI18n } from './lib/i18n'
+import { syncAvailable, useSyncState } from './lib/sync'
 
 interface TabDef {
   id: 'add' | 'list' | 'import' | 'budget' | 'settings'
@@ -218,7 +220,14 @@ function AppContent() {
 export default function App() {
   return (
     <LanguageProvider>
-      <AppContent />
+      <AppGate />
     </LanguageProvider>
   )
+}
+
+function AppGate() {
+  const sync = useSyncState()
+  if (!sync.authReady) return null
+  if (syncAvailable && (!sync.email || sync.passwordRecovery)) return <AuthScreen />
+  return <AppContent />
 }

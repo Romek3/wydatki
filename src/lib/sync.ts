@@ -18,6 +18,7 @@ const BATCH = 400
 
 export type SyncStatus = 'off' | 'idle' | 'syncing' | 'error' | 'offline'
 export interface SyncState {
+  authReady: boolean
   status: SyncStatus
   email: string | null
   lastSync: number | null
@@ -25,7 +26,7 @@ export interface SyncState {
   passwordRecovery: boolean
 }
 
-let state: SyncState = { status: 'off', email: null, lastSync: null, error: null, passwordRecovery: false }
+let state: SyncState = { authReady: !supabase, status: 'off', email: null, lastSync: null, error: null, passwordRecovery: false }
 const listeners = new Set<() => void>()
 function setState(patch: Partial<SyncState>) {
   state = { ...state, ...patch }
@@ -280,8 +281,11 @@ export function initSync() {
   if (!supabase) return
   supabase.auth.onAuthStateChange((event, session) => {
     if (event === 'PASSWORD_RECOVERY') {
-      setState({ passwordRecovery: true })
+      setState({ authReady: true, passwordRecovery: true })
+      return
     }
+    setState({ authReady: true })
+    if (state.passwordRecovery) return
     // Nie wywołujemy tu zapytań bezpośrednio (zalecenie Supabase) — odraczamy.
     window.setTimeout(() => void onSession(session), 0)
   })
@@ -312,7 +316,17 @@ export async function signUp(email: string, password: string) {
 
 export async function signOut() {
   if (!supabase) return
+  try {
+    await push()
+  } catch {
+    /* якщо офлайн, все одно виходимо */
+  }
+  currentUid = null
+  stopRealtime()
   await supabase.auth.signOut()
+  await wipeLocal()
+  await db.meta.delete('syncUser')
+  setState({ status: 'off', email: null, lastSync: null, error: null, passwordRecovery: false })
 }
 
 export async function resetPassword(email: string) {
@@ -327,6 +341,8 @@ export async function updatePassword(password: string) {
   const { error } = await supabase.auth.updateUser({ password })
   if (error) throw error
   setState({ passwordRecovery: false })
+  const { data } = await supabase.auth.getSession()
+  if (data.session) void onSession(data.session)
 }
 
 export const syncAvailable = Boolean(supabase)
