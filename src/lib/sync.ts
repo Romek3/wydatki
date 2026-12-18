@@ -253,6 +253,7 @@ async function onSession(session: Session | null) {
   }
   const firstTime = prevUser !== uid
   await setMeta('syncUser', uid)
+  if (firstTime) await db.meta.delete(`syncCursor:${uid}`)
   currentUid = uid
   setState({ status: 'syncing', email: session.user.email ?? null, error: null })
   if (firstTime) await markAllDirty()
