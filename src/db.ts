@@ -145,6 +145,12 @@ export function setMeta(key: string, value: unknown) {
   return db.meta.put({ key, value })
 }
 
+export async function ensureDefaultCategories() {
+  if ((await db.categories.count()) === 0) {
+    await db.categories.bulkAdd(DEFAULT_CATEGORIES)
+  }
+}
+
 export async function ensureDefaultAccount() {
   if ((await db.accounts.count()) === 0) {
     await db.accounts.bulkAdd(DEFAULT_ACCOUNTS)
