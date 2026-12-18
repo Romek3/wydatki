@@ -1262,3 +1262,83 @@ h3 {
   font-variant-numeric: tabular-nums;
   padding: 2px 0;
 }
+
+/* --- AuthScreen (Liquid Glass) --- */
+.auth-screen {
+  position: relative;
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+  overflow: hidden;
+}
+
+.auth-glow {
+  position: fixed;
+  inset: -20%;
+  pointer-events: none;
+  background:
+    radial-gradient(420px 320px at 30% 35%, rgba(75, 141, 248, 0.24), transparent 70%),
+    radial-gradient(380px 300px at 72% 62%, rgba(76, 208, 125, 0.18), transparent 70%),
+    radial-gradient(320px 260px at 55% 25%, rgba(168, 85, 247, 0.16), transparent 70%);
+  filter: blur(40px);
+  z-index: 0;
+}
+
+.auth-wrap {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 380px;
+}
+
+.auth-card {
+  background: color-mix(in srgb, var(--card) 72%, transparent);
+  backdrop-filter: blur(28px) saturate(180%);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  border: 1px solid color-mix(in srgb, var(--text) 14%, transparent);
+  border-radius: 26px;
+  padding: 24px 20px;
+  box-shadow:
+    0 20px 50px rgba(0, 0, 0, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+.auth-title {
+  margin: 0 0 4px;
+  text-align: center;
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.auth-sub {
+  margin: 0 0 18px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.auth-link {
+  display: block;
+  margin: 14px auto 0;
+  background: none;
+  border: none;
+  color: var(--muted);
+  font-size: 13px;
+  cursor: pointer;
+  padding: 4px 8px;
+}
+
+.auth-link:hover:not(:disabled) {
+  color: var(--text);
+}
+
+.auth-link:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.auth-lang {
+  margin-top: 14px;
+}
