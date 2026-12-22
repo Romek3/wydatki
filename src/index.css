@@ -195,27 +195,41 @@ h3 {
   will-change: transform;
   transition: transform 0.38s cubic-bezier(0.22, 1.35, 0.36, 1);
 }
-.tabbar-lens.pressed {
-  background: radial-gradient(125% 110% at 50% 0%, rgba(255, 255, 255, 0.28), rgba(255, 255, 255, 0.06) 58%, rgba(255, 255, 255, 0.14) 100%);
-  backdrop-filter: blur(22px) saturate(240%) brightness(1.14);
-  -webkit-backdrop-filter: blur(22px) saturate(240%) brightness(1.14);
-  border-color: rgba(255, 255, 255, 0.55);
+.tabbar-lens.pressed,
+.tabbar-lens.dragging {
+  background:
+    linear-gradient(180deg, rgba(12, 16, 26, 0.34) 0%, rgba(255, 255, 255, 0.04) 22%, rgba(255, 255, 255, 0.02) 78%, rgba(12, 16, 26, 0.36) 100%),
+    radial-gradient(95% 75% at 50% 50%, rgba(255, 255, 255, 0.06) 0%, rgba(255, 255, 255, 0.14) 72%, rgba(160, 210, 255, 0.22) 100%);
+  backdrop-filter: blur(18px) saturate(240%) brightness(1.12);
+  -webkit-backdrop-filter: blur(18px) saturate(240%) brightness(1.12);
+  border: 1.5px solid rgba(255, 255, 255, 0.62);
   box-shadow:
-    inset 0 2px 3px rgba(255, 255, 255, 0.65),
-    inset 0 -2px 4px rgba(255, 255, 255, 0.22),
-    inset 0 0 12px rgba(255, 255, 255, 0.18),
-    0 10px 26px rgba(0, 0, 0, 0.38);
+    /* Top & bottom bright specular rim */
+    inset 0 2.5px 2px rgba(255, 255, 255, 0.85),
+    inset 0 -2px 2.5px rgba(255, 255, 255, 0.72),
+    /* Side refraction highlights */
+    inset 3px 0 3px rgba(175, 225, 255, 0.55),
+    inset -3px 0 3px rgba(255, 195, 220, 0.45),
+    /* Inner dark thick-glass bands */
+    inset 0 7px 6px -4px rgba(0, 0, 0, 0.48),
+    inset 0 -7px 6px -4px rgba(0, 0, 0, 0.5),
+    /* Outer soft lift + faint prismatic halo */
+    0 0 0 0.5px rgba(180, 220, 255, 0.35),
+    0 12px 28px rgba(0, 0, 0, 0.48);
 }
 .tabbar-lens.dragging {
-  background: radial-gradient(125% 110% at 50% 0%, rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0.05) 56%, rgba(255, 255, 255, 0.16) 100%);
-  backdrop-filter: blur(24px) saturate(250%) brightness(1.16);
-  -webkit-backdrop-filter: blur(24px) saturate(250%) brightness(1.16);
-  border-color: rgba(255, 255, 255, 0.62);
+  backdrop-filter: blur(22px) saturate(260%) brightness(1.16);
+  -webkit-backdrop-filter: blur(22px) saturate(260%) brightness(1.16);
+  border-color: rgba(255, 255, 255, 0.78);
   box-shadow:
-    inset 0 2px 4px rgba(255, 255, 255, 0.72),
-    inset 0 -2px 5px rgba(255, 255, 255, 0.24),
-    inset 0 0 14px rgba(255, 255, 255, 0.2),
-    0 12px 30px rgba(0, 0, 0, 0.42);
+    inset 0 3px 3px rgba(255, 255, 255, 0.92),
+    inset 0 -2.5px 3px rgba(255, 255, 255, 0.78),
+    inset 4px 0 4px rgba(145, 215, 255, 0.68),
+    inset -4px 0 4px rgba(255, 180, 215, 0.55),
+    inset 0 9px 7px -4px rgba(0, 0, 0, 0.56),
+    inset 0 -9px 7px -4px rgba(0, 0, 0, 0.58),
+    0 0 0 0.5px rgba(160, 215, 255, 0.5),
+    0 16px 34px rgba(0, 0, 0, 0.52);
 }
 .tabbar button {
   position: relative;
