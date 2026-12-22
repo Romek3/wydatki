@@ -816,6 +816,22 @@ h3 {
   margin-left: 6px;
   font-size: 12px;
 }
+.budget-open-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  padding: 2px 0;
+  cursor: pointer;
+}
+.budget-chev {
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1;
+}
+
 .budget-amount {
   font-size: 14px;
   font-variant-numeric: tabular-nums;

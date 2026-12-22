@@ -1,12 +1,14 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useMemo, useState } from 'react'
-import { db, getMeta, type Category, type Currency, type Kind } from '../db'
+import { db, getMeta, type Category, type Currency, type Kind, type Transaction } from '../db'
 import { exportBackup } from '../lib/backup'
 import { useCategories } from '../lib/categories'
 import { addMonths, currentMonth, formatMoney, formatMonth, formatMonthName, formatPLN, formatPlain, monthRange, parseAmount } from '../lib/format'
 import { useI18n } from '../lib/i18n'
 import { useToast } from './Toast'
-import { CatIcon, MonthSwitcher } from './ui'
+import { TransactionEditor } from './TransactionEditor'
+import { TransactionRow } from './TransactionRow'
+import { CatIcon, MonthSwitcher, Sheet } from './ui'
 
 const BACKUP_REMINDER_DAYS = 14
 
@@ -90,6 +92,8 @@ export function BudgetScreen() {
   const [month, setMonth] = useState(currentMonth())
   const [editMode, setEditMode] = useState(false)
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
+  const [viewingCat, setViewingCat] = useState<{ cat: Category; ids: string[] } | null>(null)
+  const [editingTx, setEditingTx] = useState<Transaction | null>(null)
 
   const txs = useLiveQuery(() => {
     const [from, to] = monthRange(month)
@@ -184,9 +188,21 @@ export function BudgetScreen() {
           const hasChildren = l.children.length > 0
           const isOpen = expanded.has(l.cat.id) || (editMode && hasChildren)
           const dim = !editMode && l.spent === 0 && !l.plan
+          const groupIds = [l.cat.id, ...l.children.map((c) => c.cat.id)]
           return (
             <div key={l.cat.id} className={`budget-line ${dim ? 'dim' : ''}`}>
-              <div className="budget-row" onClick={() => hasChildren && toggle(l.cat.id)}>
+              <div
+                className="budget-row"
+                onClick={() => {
+                  if (editMode) {
+                    if (hasChildren) toggle(l.cat.id)
+                  } else if (hasChildren) {
+                    toggle(l.cat.id)
+                  } else {
+                    setViewingCat({ cat: l.cat, ids: groupIds })
+                  }
+                }}
+              >
                 <CatIcon cat={l.cat} size={34} />
                 <div className="budget-main">
                   <div className="budget-top">
@@ -204,10 +220,20 @@ export function BudgetScreen() {
                         placeholder={l.childPlanSum !== undefined ? `Σ ${formatPlain(l.childPlanSum).replace(/,00$/, '')}` : t.budget.planPlaceholder}
                       />
                     ) : (
-                      <span className="budget-amount">
-                        {formatPLN(l.spent)}
-                        {l.plan !== undefined && <span className="muted"> / {formatPLN(l.plan)}</span>}
-                      </span>
+                      <button
+                        type="button"
+                        className="budget-amount budget-open-btn"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          setViewingCat({ cat: l.cat, ids: groupIds })
+                        }}
+                      >
+                        <span>
+                          {formatPLN(l.spent)}
+                          {l.plan !== undefined && <span className="muted"> / {formatPLN(l.plan)}</span>}
+                        </span>
+                        <span className="budget-chev">›</span>
+                      </button>
                     )}
                   </div>
                   {!editMode && <Progress spent={l.spent} plan={l.plan} kind={kind} />}
@@ -216,7 +242,11 @@ export function BudgetScreen() {
               </div>
               {isOpen &&
                 l.children.map((c) => (
-                  <div key={c.cat.id} className={`budget-row child ${!editMode && c.spent === 0 && !c.plan ? 'dim' : ''}`}>
+                  <div
+                    key={c.cat.id}
+                    className={`budget-row child ${!editMode && c.spent === 0 && !c.plan ? 'dim' : ''}`}
+                    onClick={() => !editMode && setViewingCat({ cat: c.cat, ids: [c.cat.id] })}
+                  >
                     <CatIcon cat={c.cat} size={26} />
                     <div className="budget-main">
                       <div className="budget-top">
@@ -224,9 +254,12 @@ export function BudgetScreen() {
                         {editMode ? (
                           <PlanInput key={`${month}:${c.cat.id}:${c.plan ?? ''}`} month={month} categoryId={c.cat.id} value={c.plan} />
                         ) : (
-                          <span className="budget-amount">
-                            {formatPLN(c.spent)}
-                            {c.plan !== undefined && <span className="muted"> / {formatPLN(c.plan)}</span>}
+                          <span className="budget-amount budget-open-btn">
+                            <span>
+                              {formatPLN(c.spent)}
+                              {c.plan !== undefined && <span className="muted"> / {formatPLN(c.plan)}</span>}
+                            </span>
+                            <span className="budget-chev">›</span>
                           </span>
                         )}
                       </div>
@@ -308,6 +341,26 @@ export function BudgetScreen() {
 
       {renderSection('expense', t.common.expenses)}
       {renderSection('income', t.common.incomes)}
+
+      {viewingCat && (
+        <Sheet title={`${viewingCat.cat.icon} ${viewingCat.cat.name} · ${formatMonth(month, lang)}`} onClose={() => setViewingCat(null)}>
+          {(() => {
+            const idSet = new Set(viewingCat.ids)
+            const list = (txs ?? [])
+              .filter((tx) => tx.kind !== 'transfer' && idSet.has(tx.categoryId))
+              .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt)
+            if (list.length === 0) return <p className="empty">{t.tx.emptyMonth}</p>
+            return (
+              <div className="stack" style={{ gap: 2 }}>
+                {list.map((tx) => (
+                  <TransactionRow key={tx.id} tx={tx} onClick={() => setEditingTx(tx)} />
+                ))}
+              </div>
+            )
+          })()}
+        </Sheet>
+      )}
+      {editingTx && <TransactionEditor tx={editingTx} onClose={() => setEditingTx(null)} />}
     </div>
   )
 }
