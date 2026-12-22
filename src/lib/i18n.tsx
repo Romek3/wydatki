@@ -45,6 +45,7 @@ const pl = {
     yesterday: 'Wczoraj',
     undo: 'Cofnij',
     save: 'Zapisz',
+    edit: 'Edytuj',
     delete: 'Usuń',
     close: 'Zamknij',
     copy: 'Kopiuj',
@@ -187,7 +188,7 @@ const pl = {
     restoreFailed: (msg: string) => `Nie udało się wczytać kopii: ${msg}`,
     about: 'O aplikacji',
     aboutText: (persisted: boolean | null) =>
-      `Wydatki domowe v0.4.7 · Pamięć trwała: ${persisted === null ? 'nieznana' : persisted ? 'tak' : 'nie (zainstaluj na ekranie początkowym)'}`,
+      `Wydatki domowe v0.4.8 · Pamięć trwała: ${persisted === null ? 'nieznana' : persisted ? 'tak' : 'nie (zainstaluj na ekranie początkowym)'}`,
   },
   accounts: {
     menu: '💳 Konta',
@@ -250,6 +251,7 @@ const uk: Translations = {
     yesterday: 'Вчора',
     undo: 'Скасувати',
     save: 'Зберегти',
+    edit: 'Редагувати',
     delete: 'Видалити',
     close: 'Закрити',
     copy: 'Копіювати',
@@ -392,7 +394,7 @@ const uk: Translations = {
     restoreFailed: (msg: string) => `Не вдалося завантажити копію: ${msg}`,
     about: 'Про застосунок',
     aboutText: (persisted: boolean | null) =>
-      `Домашні витрати v0.4.7 · Постійне сховище: ${persisted === null ? 'невідомо' : persisted ? 'так' : 'ні (додайте на початковий екран)'}`,
+      `Домашні витрати v0.4.8 · Постійне сховище: ${persisted === null ? 'невідомо' : persisted ? 'так' : 'ні (додайте на початковий екран)'}`,
   },
   accounts: {
     menu: '💳 Рахунки',
@@ -453,6 +455,7 @@ const en: Translations = {
     yesterday: 'Yesterday',
     undo: 'Undo',
     save: 'Save',
+    edit: 'Edit',
     delete: 'Delete',
     close: 'Close',
     copy: 'Copy',
@@ -595,7 +598,7 @@ const en: Translations = {
     restoreFailed: (msg: string) => `Failed to load backup: ${msg}`,
     about: 'About',
     aboutText: (persisted: boolean | null) =>
-      `Home Expenses v0.4.7 · Persistent storage: ${persisted === null ? 'unknown' : persisted ? 'yes' : 'no (add to Home Screen)'}`,
+      `Home Expenses v0.4.8 · Persistent storage: ${persisted === null ? 'unknown' : persisted ? 'yes' : 'no (add to Home Screen)'}`,
   },
   accounts: {
     menu: '💳 Accounts',

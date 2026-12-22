@@ -105,7 +105,10 @@ export function TransactionsScreen() {
             {list.map((tx) => (
               <SwipeRow
                 key={tx.id}
+                reveal
                 className="swipe-tx-wrap"
+                rightLabel={t.common.edit}
+                onSwipeRight={() => setEditing(tx)}
                 leftLabel={t.common.delete}
                 onSwipeLeft={async () => {
                   await db.transactions.delete(tx.id)

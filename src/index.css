@@ -195,41 +195,23 @@ h3 {
   will-change: transform;
   transition: transform 0.38s cubic-bezier(0.22, 1.35, 0.36, 1);
 }
-.tabbar-lens.pressed,
-.tabbar-lens.dragging {
-  background:
-    linear-gradient(180deg, rgba(12, 16, 26, 0.34) 0%, rgba(255, 255, 255, 0.04) 22%, rgba(255, 255, 255, 0.02) 78%, rgba(12, 16, 26, 0.36) 100%),
-    radial-gradient(95% 75% at 50% 50%, rgba(255, 255, 255, 0.06) 0%, rgba(255, 255, 255, 0.14) 72%, rgba(160, 210, 255, 0.22) 100%);
-  backdrop-filter: blur(18px) saturate(240%) brightness(1.12);
-  -webkit-backdrop-filter: blur(18px) saturate(240%) brightness(1.12);
-  border: 1.5px solid rgba(255, 255, 255, 0.62);
+.tabbar-lens.pressed {
+  background: transparent;
+  border-color: rgba(255, 255, 255, 0.4);
   box-shadow:
-    /* Top & bottom bright specular rim */
-    inset 0 2.5px 2px rgba(255, 255, 255, 0.85),
-    inset 0 -2px 2.5px rgba(255, 255, 255, 0.72),
-    /* Side refraction highlights */
-    inset 3px 0 3px rgba(175, 225, 255, 0.55),
-    inset -3px 0 3px rgba(255, 195, 220, 0.45),
-    /* Inner dark thick-glass bands */
-    inset 0 7px 6px -4px rgba(0, 0, 0, 0.48),
-    inset 0 -7px 6px -4px rgba(0, 0, 0, 0.5),
-    /* Outer soft lift + faint prismatic halo */
-    0 0 0 0.5px rgba(180, 220, 255, 0.35),
-    0 12px 28px rgba(0, 0, 0, 0.48);
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.5),
+    inset 0 -1px 2px rgba(255, 255, 255, 0.12),
+    0 6px 16px rgba(0, 0, 0, 0.25);
 }
 .tabbar-lens.dragging {
-  backdrop-filter: blur(22px) saturate(260%) brightness(1.16);
-  -webkit-backdrop-filter: blur(22px) saturate(260%) brightness(1.16);
-  border-color: rgba(255, 255, 255, 0.78);
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border-color: rgba(255, 255, 255, 0.45);
   box-shadow:
-    inset 0 3px 3px rgba(255, 255, 255, 0.92),
-    inset 0 -2.5px 3px rgba(255, 255, 255, 0.78),
-    inset 4px 0 4px rgba(145, 215, 255, 0.68),
-    inset -4px 0 4px rgba(255, 180, 215, 0.55),
-    inset 0 9px 7px -4px rgba(0, 0, 0, 0.56),
-    inset 0 -9px 7px -4px rgba(0, 0, 0, 0.58),
-    0 0 0 0.5px rgba(160, 215, 255, 0.5),
-    0 16px 34px rgba(0, 0, 0, 0.52);
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.55),
+    inset 0 -1.5px 2px rgba(255, 255, 255, 0.14),
+    0 8px 20px rgba(0, 0, 0, 0.25);
 }
 .tabbar button {
   position: relative;
@@ -314,6 +296,28 @@ h3 {
 .swipe-bg.left.ready {
   background: rgba(255, 107, 107, 0.5);
   color: #fff;
+}
+.swipe-bg.reveal {
+  padding: 0;
+  background: transparent;
+}
+.swipe-action-btn {
+  height: 100%;
+  border: none;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 8px;
+}
+.swipe-action-btn.delete {
+  background: var(--danger);
+}
+.swipe-action-btn.edit {
+  background: var(--accent);
 }
 .swipe-content {
   position: relative;
