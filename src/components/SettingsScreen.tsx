@@ -295,7 +295,36 @@ export function SettingsScreen() {
   const [section, setSection] = useState<'menu' | 'categories' | 'accounts'>('menu')
   const [theme, setTheme] = useState<ThemeMode>(getThemeMode)
   const [persisted, setPersisted] = useState<boolean | null>(null)
+  const [checkingUpdate, setCheckingUpdate] = useState(false)
   const info = useLiveQuery(async () => ({ last: await getMeta<number>('lastBackup'), count: await db.transactions.count() }), [])
+
+  const checkForUpdates = async () => {
+    setCheckingUpdate(true)
+    try {
+      const reg = await navigator.serviceWorker?.getRegistration?.()
+      if (!reg) {
+        window.location.reload()
+        return
+      }
+      await reg.update()
+      const waiting = reg.waiting ?? reg.installing
+      if (waiting) {
+        toast(lang === 'uk' ? 'Завантажую нову версію…' : lang === 'pl' ? 'Pobieram nową wersję…' : 'Downloading update…')
+        waiting.addEventListener('statechange', () => {
+          if (waiting.state === 'installed' || waiting.state === 'activated') {
+            window.location.reload()
+          }
+        })
+        window.setTimeout(() => window.location.reload(), 1200)
+      } else {
+        toast(lang === 'uk' ? 'У вас остання версія' : lang === 'pl' ? 'Masz najnowszą wersję' : 'You have the latest version')
+      }
+    } catch {
+      window.location.reload()
+    } finally {
+      setCheckingUpdate(false)
+    }
+  }
 
   useEffect(() => {
     navigator.storage?.persisted?.().then(setPersisted).catch(() => setPersisted(null))
@@ -444,6 +473,19 @@ export function SettingsScreen() {
       <section className="card">
         <h3>{t.settings.about}</h3>
         <p className="muted small">{t.settings.aboutText(persisted)}</p>
+        <button className="btn" onClick={checkForUpdates} disabled={checkingUpdate} style={{ marginTop: 10 }}>
+          {checkingUpdate
+            ? lang === 'uk'
+              ? 'Перевіряю…'
+              : lang === 'pl'
+                ? 'Sprawdzam…'
+                : 'Checking…'
+            : lang === 'uk'
+              ? '🔄 Перевірити оновлення'
+              : lang === 'pl'
+                ? '🔄 Sprawdź aktualizacje'
+                : '🔄 Check for updates'}
+        </button>
       </section>
     </div>
   )
