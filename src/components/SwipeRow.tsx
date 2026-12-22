@@ -13,7 +13,8 @@ interface Props {
 }
 
 const THRESHOLD = 85
-const REVEAL_WIDTH = 92
+const REVEAL_WIDTH = 88
+const REVEAL_OFFSET = 104
 const REVEAL_OPEN_AT = 42
 
 let closeCurrentlyOpen: (() => void) | null = null
@@ -100,7 +101,7 @@ export function SwipeRow({
     e.stopPropagation()
 
     let next = st.startDx + deltaX
-    const maxOffset = reveal ? REVEAL_WIDTH + 16 : 135
+    const maxOffset = reveal ? REVEAL_OFFSET + 16 : 135
     if (next > 0 && (!onSwipeRight || rightDisabled)) next = next * 0.28
     if (next < 0 && !onSwipeLeft) next = next * 0.28
     setDx(Math.max(-maxOffset, Math.min(maxOffset, next)))
@@ -117,9 +118,9 @@ export function SwipeRow({
 
     if (reveal) {
       if (dx >= REVEAL_OPEN_AT && onSwipeRight && !rightDisabled) {
-        openTo(REVEAL_WIDTH)
+        openTo(REVEAL_OFFSET)
       } else if (dx <= -REVEAL_OPEN_AT && onSwipeLeft) {
-        openTo(-REVEAL_WIDTH)
+        openTo(-REVEAL_OFFSET)
       } else {
         close()
       }
