@@ -46,6 +46,9 @@ export interface Transaction {
   source: 'manual' | 'import'
   /** 'review' = czeka na sprawdzenie po imporcie, 'ignored' = pominięty transfer */
   status: 'ok' | 'review' | 'ignored'
+  /** Wspólne rozliczenia: kto zapłacił i jak dzielimy wydatek. */
+  paidBy?: 'me' | 'partner'
+  split?: 'personal' | 'half' | 'full' | 'gift'
   account?: string
   importKey?: string
   rawDescription?: string

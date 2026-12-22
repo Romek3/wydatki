@@ -301,7 +301,7 @@ function parseTradeRepublic(pages: PdfLine[][]): ParsedTx[] {
   return out
 }
 
-function applyRuleToTx(raw: ParsedTx, rule: Rule | null): Transaction {
+function applyRuleToTx(raw: ParsedTx, rule: Rule | null, paidBy: 'me' | 'partner' = 'me'): Transaction {
   const now = Date.now()
   const isIgnore = rule?.action === 'ignore'
   const t = getTranslations()
@@ -314,6 +314,8 @@ function applyRuleToTx(raw: ParsedTx, rule: Rule | null): Transaction {
     kind: raw.kind,
     source: 'import',
     status: 'review',
+    paidBy,
+    split: 'personal',
     account: raw.account,
     importKey: raw.importKey,
     rawDescription: raw.rawDescription,
@@ -324,7 +326,7 @@ function applyRuleToTx(raw: ParsedTx, rule: Rule | null): Transaction {
   }
 }
 
-export async function importPdfFile(file: File): Promise<ImportSummary> {
+export async function importPdfFile(file: File, paidBy: 'me' | 'partner' = 'me'): Promise<ImportSummary> {
   const t = getTranslations()
   const pages = await extractPages(file)
   const fullText = pages.flat().map((l) => l.text).join('\n')
@@ -360,7 +362,7 @@ export async function importPdfFile(file: File): Promise<ImportSummary> {
     }
     existingKeys.add(item.importKey)
     const rule = matchRule(`${item.note}\n${item.rawDescription}`, rules)
-    toAdd.push(applyRuleToTx(item, rule))
+    toAdd.push(applyRuleToTx(item, rule, paidBy))
   }
 
   if (toAdd.length > 0) await db.transactions.bulkAdd(toAdd)

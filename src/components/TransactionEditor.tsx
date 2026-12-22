@@ -4,6 +4,7 @@ import { useAccounts } from '../lib/accounts'
 import { useCategories } from '../lib/categories'
 import { formatPlain, parseAmount } from '../lib/format'
 import { useI18n } from '../lib/i18n'
+import { getSharedNames, sharedStrings, SPLIT_MODES, splitLabel, type Payer, type SplitMode } from '../lib/shared'
 import { CalcIcon, CalculatorSheet } from './CalculatorSheet'
 import { useToast } from './Toast'
 import { Sheet } from './ui'
@@ -39,7 +40,9 @@ export function CategorySelect({ kind, value, onChange, exclude }: { kind: Kind;
 
 export function TransactionEditor({ tx, onClose }: { tx: Transaction; onClose: () => void }) {
   const toast = useToast()
-  const { t } = useI18n()
+  const { lang, t } = useI18n()
+  const names = getSharedNames(lang)
+  const sh = sharedStrings(lang)
   const { list: accounts, byId: accById } = useAccounts()
   const [amountStr, setAmountStr] = useState(formatPlain(tx.amount))
   const [date, setDate] = useState(tx.date)
@@ -48,6 +51,8 @@ export function TransactionEditor({ tx, onClose }: { tx: Transaction; onClose: (
   const [toAccountId, setToAccountId] = useState(tx.toAccountId ?? '')
   const [toAmountStr, setToAmountStr] = useState(formatPlain(tx.toAmount ?? tx.amount))
   const [note, setNote] = useState(tx.note)
+  const [paidBy, setPaidBy] = useState<Payer>(tx.paidBy ?? 'me')
+  const [split, setSplit] = useState<SplitMode>(tx.split ?? 'personal')
   const [calcOpen, setCalcOpen] = useState(false)
   const amount = parseAmount(amountStr)
   const activeCurrency = (accountId ? accById.get(accountId)?.currency : undefined) ?? tx.currency ?? 'PLN'
@@ -72,6 +77,8 @@ export function TransactionEditor({ tx, onClose }: { tx: Transaction; onClose: (
       toAmount: isTransfer ? (toAmt ?? amount) : tx.toAmount,
       toCurrency: isTransfer ? (toAcc?.currency ?? tx.toCurrency) : tx.toCurrency,
       note: note.trim(),
+      paidBy,
+      split: tx.kind === 'expense' ? split : tx.split,
       status: 'ok',
       updatedAt: Date.now(),
     })
@@ -136,6 +143,28 @@ export function TransactionEditor({ tx, onClose }: { tx: Transaction; onClose: (
         <label className="field">
           <span>{t.common.category}</span>
           <CategorySelect kind={tx.kind} value={categoryId} onChange={setCategoryId} />
+        </label>
+      )}
+      <label className="field">
+        <span>{sh.paidBy}</span>
+        <div className="segmented">
+          {(['me', 'partner'] as Payer[]).map((p) => (
+            <button key={p} type="button" className={paidBy === p ? 'active' : ''} onClick={() => setPaidBy(p)}>
+              {names[p]}
+            </button>
+          ))}
+        </div>
+      </label>
+      {tx.kind === 'expense' && (
+        <label className="field">
+          <span>{sh.split}</span>
+          <div className="segmented" style={{ fontSize: 12 }}>
+            {SPLIT_MODES.map((m) => (
+              <button key={m} type="button" className={split === m ? 'active' : ''} onClick={() => setSplit(m)}>
+                {splitLabel(m, lang)}
+              </button>
+            ))}
+          </div>
         </label>
       )}
       <label className="field">

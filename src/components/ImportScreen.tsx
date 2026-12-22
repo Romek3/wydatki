@@ -6,6 +6,7 @@ import { formatPLN, newId } from '../lib/format'
 import { useI18n } from '../lib/i18n'
 import { importPdfFile } from '../lib/importPdf'
 import { matchRule, suggestPattern } from '../lib/rules'
+import { getSharedNames, sharedStrings, SPLIT_MODES, splitLabel, type Payer, type SplitMode } from '../lib/shared'
 import { useToast } from './Toast'
 import { SwipeRow } from './SwipeRow'
 import { CategorySelect } from './TransactionEditor'
@@ -40,7 +41,10 @@ function NoteInput({ tx }: { tx: Transaction }) {
 
 export function ImportScreen() {
   const toast = useToast()
-  const { t } = useI18n()
+  const { lang, t } = useI18n()
+  const names = getSharedNames(lang)
+  const sh = sharedStrings(lang)
+  const [statementOwner, setStatementOwner] = useState<Payer>('me')
   const { path } = useCategories()
   const fileRef = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
@@ -68,7 +72,7 @@ export function ImportScreen() {
       let totalDup = 0
       const banks = new Set<string>()
       for (const file of Array.from(files)) {
-        const res = await importPdfFile(file)
+        const res = await importPdfFile(file, statementOwner)
         totalAdded += res.added
         totalDup += res.duplicates
         banks.add(res.bank)
@@ -154,6 +158,17 @@ export function ImportScreen() {
       <section className="card">
         <h3>{t.import.title}</h3>
         <p className="hint">{t.import.hint}</p>
+        <div className="field" style={{ marginBottom: 10 }}>
+          <span>{sh.statementOwner}</span>
+          <div className="segmented">
+            <button type="button" className={statementOwner === 'me' ? 'active' : ''} onClick={() => setStatementOwner('me')}>
+              {names.me}
+            </button>
+            <button type="button" className={statementOwner === 'partner' ? 'active' : ''} onClick={() => setStatementOwner('partner')}>
+              {names.partner}
+            </button>
+          </div>
+        </div>
         <button className="btn primary" disabled={busy} onClick={() => fileRef.current?.click()}>
           {busy ? t.import.processing : t.import.pickFiles}
         </button>
@@ -247,6 +262,35 @@ export function ImportScreen() {
                   {tx.matchedRule ?? t.import.noRule}
                 </span>
               </div>
+
+              {tx.kind === 'expense' && (
+                <div className="stack" style={{ gap: 6, marginBottom: 6 }}>
+                  <div className="segmented" style={{ fontSize: 12 }}>
+                    {(['me', 'partner'] as Payer[]).map((p) => (
+                      <button
+                        key={p}
+                        type="button"
+                        className={(tx.paidBy ?? 'me') === p ? 'active' : ''}
+                        onClick={() => db.transactions.update(tx.id, { paidBy: p, updatedAt: Date.now() })}
+                      >
+                        {names[p]}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="segmented" style={{ fontSize: 11.5 }}>
+                    {SPLIT_MODES.map((m: SplitMode) => (
+                      <button
+                        key={m}
+                        type="button"
+                        className={(tx.split ?? 'personal') === m ? 'active' : ''}
+                        onClick={() => db.transactions.update(tx.id, { split: m, updatedAt: Date.now() })}
+                      >
+                        {splitLabel(m, lang)}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               <div className="row gap center-v">
                 <div className="grow">
