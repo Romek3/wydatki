@@ -298,26 +298,48 @@ h3 {
   color: #fff;
 }
 .swipe-bg.reveal {
-  padding: 0;
+  padding: 4px 6px;
   background: transparent;
+  align-items: center;
 }
 .swipe-action-btn {
-  height: 100%;
-  border: none;
-  color: #fff;
+  height: calc(100% - 4px);
+  border-radius: 12px;
+  border: 1px solid transparent;
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 0 8px;
+  padding: 0 10px;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  transition: transform 0.12s, opacity 0.12s;
+}
+.swipe-action-btn:active {
+  transform: scale(0.96);
+  opacity: 0.85;
 }
 .swipe-action-btn.delete {
-  background: var(--danger);
+  background: rgba(235, 77, 75, 0.16);
+  border-color: rgba(235, 77, 75, 0.32);
+  color: #ff6b6b;
 }
 .swipe-action-btn.edit {
-  background: var(--accent);
+  background: rgba(75, 141, 248, 0.16);
+  border-color: rgba(75, 141, 248, 0.32);
+  color: #7ab3ff;
+}
+[data-theme='light'] .swipe-action-btn.delete {
+  background: rgba(217, 45, 32, 0.12);
+  border-color: rgba(217, 45, 32, 0.28);
+  color: #c92a2a;
+}
+[data-theme='light'] .swipe-action-btn.edit {
+  background: rgba(37, 99, 235, 0.12);
+  border-color: rgba(37, 99, 235, 0.28);
+  color: #1d4ed8;
 }
 .swipe-content {
   position: relative;
