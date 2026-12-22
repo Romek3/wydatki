@@ -188,7 +188,7 @@ const pl = {
     restoreFailed: (msg: string) => `Nie udało się wczytać kopii: ${msg}`,
     about: 'O aplikacji',
     aboutText: (persisted: boolean | null) =>
-      `Wydatki domowe v0.7.1 · Pamięć trwała: ${persisted === null ? 'nieznana' : persisted ? 'tak' : 'nie (zainstaluj na ekranie początkowym)'}`,
+      `Wydatki domowe v0.7.2 · Pamięć trwała: ${persisted === null ? 'nieznana' : persisted ? 'tak' : 'nie (zainstaluj na ekranie początkowym)'}`,
   },
   accounts: {
     menu: '💳 Konta',
@@ -394,7 +394,7 @@ const uk: Translations = {
     restoreFailed: (msg: string) => `Не вдалося завантажити копію: ${msg}`,
     about: 'Про застосунок',
     aboutText: (persisted: boolean | null) =>
-      `Домашні витрати v0.7.1 · Постійне сховище: ${persisted === null ? 'невідомо' : persisted ? 'так' : 'ні (додайте на початковий екран)'}`,
+      `Домашні витрати v0.7.2 · Постійне сховище: ${persisted === null ? 'невідомо' : persisted ? 'так' : 'ні (додайте на початковий екран)'}`,
   },
   accounts: {
     menu: '💳 Рахунки',
@@ -598,7 +598,7 @@ const en: Translations = {
     restoreFailed: (msg: string) => `Failed to load backup: ${msg}`,
     about: 'About',
     aboutText: (persisted: boolean | null) =>
-      `Home Expenses v0.7.1 · Persistent storage: ${persisted === null ? 'unknown' : persisted ? 'yes' : 'no (add to Home Screen)'}`,
+      `Home Expenses v0.7.2 · Persistent storage: ${persisted === null ? 'unknown' : persisted ? 'yes' : 'no (add to Home Screen)'}`,
   },
   accounts: {
     menu: '💳 Accounts',

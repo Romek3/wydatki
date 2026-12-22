@@ -5,6 +5,7 @@ import { useAccounts } from '../lib/accounts'
 import { useCategories } from '../lib/categories'
 import { currentMonth, formatDay, formatMoney, monthRange } from '../lib/format'
 import { useI18n } from '../lib/i18n'
+import { SharedBalanceCard } from './SharedBalanceCard'
 import { SwipeRow } from './SwipeRow'
 import { useToast } from './Toast'
 import { TransactionEditor } from './TransactionEditor'
@@ -62,6 +63,7 @@ export function TransactionsScreen() {
   return (
     <div className="screen">
       <MonthSwitcher month={month} onChange={setMonth} />
+      <SharedBalanceCard month={month} />
       <input className="search" type="search" placeholder={t.tx.searchPlaceholder} value={query} onChange={(e) => setQuery(e.target.value)} />
       <div className="totals-row">
         <span>{t.tx.count(count)}</span>
