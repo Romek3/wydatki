@@ -293,7 +293,7 @@ export function SettingsScreen() {
   const { active: activeAccounts } = useAccounts()
   const fileRef = useRef<HTMLInputElement>(null)
   const moneyOkRef = useRef<HTMLInputElement>(null)
-  const [section, setSection] = useState<'menu' | 'categories' | 'accounts' | 'recurring'>('menu')
+  const [section, setSection] = useState<'menu' | 'categories' | 'accounts' | 'recurring' | 'data'>('menu')
   const [theme, setTheme] = useState<ThemeMode>(getThemeMode)
   const [persisted, setPersisted] = useState<boolean | null>(null)
   const [checkingUpdate, setCheckingUpdate] = useState(false)
@@ -349,7 +349,62 @@ export function SettingsScreen() {
     }
   }
 
-  if (section === 'categories' || section === 'accounts' || section === 'recurring') {
+  const backupCard = (
+    <section className="card">
+      <h3>{t.settings.backup}</h3>
+      <p className="hint">{t.settings.backupHint}</p>
+      <p className="muted small">
+        {t.settings.backupMeta(info?.last ? new Date(info.last).toLocaleString(locale) : t.settings.never, info?.count ?? 0)}
+      </p>
+      <div className="stack">
+        <button className="btn primary" onClick={() => exportBackup().then((ok) => ok && toast(t.common.backupSaved)).catch((e) => window.alert(e.message))}>
+          {t.settings.saveBackup}
+        </button>
+        <button className="btn" onClick={() => fileRef.current?.click()}>
+          {t.settings.restoreFromFile}
+        </button>
+        <button className="btn" onClick={() => exportCSV().catch((e) => window.alert(e.message))}>
+          {t.settings.exportCsv}
+        </button>
+        <button className="btn" onClick={() => moneyOkRef.current?.click()}>
+          {t.moneyok.importBtn}
+        </button>
+        <button className="btn" onClick={() => exportMoneyOkCsv().then((ok) => ok && toast(t.moneyok.exportDone)).catch((e) => window.alert(e.message))}>
+          {t.moneyok.exportBtn}
+        </button>
+      </div>
+      <input
+        ref={moneyOkRef}
+        type="file"
+        accept=".csv,.tsv,text/csv,text/tab-separated-values"
+        hidden
+        onChange={async (e) => {
+          const f = e.target.files?.[0]
+          e.target.value = ''
+          if (!f) return
+          try {
+            const res = await importMoneyOkCsv(f)
+            toast(t.moneyok.importDone(res.added, res.duplicates, res.accountsCreated, res.categoriesCreated))
+          } catch (err) {
+            window.alert(t.moneyok.importFailed((err as Error).message))
+          }
+        }}
+      />
+      <input
+        ref={fileRef}
+        type="file"
+        accept="application/json,.json"
+        hidden
+        onChange={(e) => {
+          const f = e.target.files?.[0]
+          if (f) onRestore(f)
+          e.target.value = ''
+        }}
+      />
+    </section>
+  )
+
+  if (section === 'categories' || section === 'accounts' || section === 'recurring' || section === 'data') {
     return (
       <div className="screen">
         <div className="sub-header">
@@ -357,7 +412,15 @@ export function SettingsScreen() {
             ‹ {t.tabs.settings}
           </button>
         </div>
-        {section === 'categories' ? <CategoryManager /> : section === 'accounts' ? <AccountsManager /> : <RecurringManager />}
+        {section === 'categories' ? (
+          <CategoryManager />
+        ) : section === 'accounts' ? (
+          <AccountsManager />
+        ) : section === 'recurring' ? (
+          <RecurringManager />
+        ) : (
+          backupCard
+        )}
       </div>
     )
   }
@@ -385,6 +448,14 @@ export function SettingsScreen() {
           </span>
           <span className="menu-item-right">
             <span>{recurringCount}</span>
+            <span className="menu-chev">›</span>
+          </span>
+        </button>
+        <button className="menu-item" onClick={() => setSection('data')}>
+          <span className="menu-item-title">
+            {lang === 'uk' ? '📦 Експорт та імпорт' : lang === 'pl' ? '📦 Eksport i import' : '📦 Export & import'}
+          </span>
+          <span className="menu-item-right">
             <span className="menu-chev">›</span>
           </span>
         </button>
@@ -427,59 +498,6 @@ export function SettingsScreen() {
       </section>
 
       <SyncCard />
-
-      <section className="card">
-        <h3>{t.settings.backup}</h3>
-        <p className="hint">{t.settings.backupHint}</p>
-        <p className="muted small">
-          {t.settings.backupMeta(info?.last ? new Date(info.last).toLocaleString(locale) : t.settings.never, info?.count ?? 0)}
-        </p>
-        <div className="stack">
-          <button className="btn primary" onClick={() => exportBackup().then((ok) => ok && toast(t.common.backupSaved)).catch((e) => window.alert(e.message))}>
-            {t.settings.saveBackup}
-          </button>
-          <button className="btn" onClick={() => fileRef.current?.click()}>
-            {t.settings.restoreFromFile}
-          </button>
-          <button className="btn" onClick={() => exportCSV().catch((e) => window.alert(e.message))}>
-            {t.settings.exportCsv}
-          </button>
-          <button className="btn" onClick={() => moneyOkRef.current?.click()}>
-            {t.moneyok.importBtn}
-          </button>
-          <button className="btn" onClick={() => exportMoneyOkCsv().then((ok) => ok && toast(t.moneyok.exportDone)).catch((e) => window.alert(e.message))}>
-            {t.moneyok.exportBtn}
-          </button>
-        </div>
-        <input
-          ref={moneyOkRef}
-          type="file"
-          accept=".csv,.tsv,text/csv,text/tab-separated-values"
-          hidden
-          onChange={async (e) => {
-            const f = e.target.files?.[0]
-            e.target.value = ''
-            if (!f) return
-            try {
-              const res = await importMoneyOkCsv(f)
-              toast(t.moneyok.importDone(res.added, res.duplicates, res.accountsCreated, res.categoriesCreated))
-            } catch (err) {
-              window.alert(t.moneyok.importFailed((err as Error).message))
-            }
-          }}
-        />
-        <input
-          ref={fileRef}
-          type="file"
-          accept="application/json,.json"
-          hidden
-          onChange={(e) => {
-            const f = e.target.files?.[0]
-            if (f) onRestore(f)
-            e.target.value = ''
-          }}
-        />
-      </section>
 
       <section className="card">
         <h3>{t.settings.about}</h3>
