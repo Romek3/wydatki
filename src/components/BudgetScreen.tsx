@@ -10,13 +10,26 @@ import { CatIcon, MonthSwitcher } from './ui'
 
 const BACKUP_REMINDER_DAYS = 14
 
-function PlanInput({ month, categoryId, value, placeholder }: { month: string; categoryId: string; value?: number; placeholder?: string }) {
+function PlanInput({
+  month,
+  categoryId,
+  value,
+  placeholder,
+  disabled,
+}: {
+  month: string
+  categoryId: string
+  value?: number
+  placeholder?: string
+  disabled?: boolean
+}) {
   const { t } = useI18n()
   const toText = (v?: number) => (v === undefined ? '' : formatPlain(v).replace(/,00$/, ''))
   // Komponent jest montowany z key zależnym od `value`, więc stan startowy zawsze jest aktualny.
   const [str, setStr] = useState(toText(value))
 
   const commit = async () => {
+    if (disabled) return
     const id = `${month}:${categoryId}`
     if (str.trim() === '') {
       if (value !== undefined) await db.budgets.delete(id)
@@ -31,8 +44,9 @@ function PlanInput({ month, categoryId, value, placeholder }: { month: string; c
     <input
       className="plan-input"
       inputMode="decimal"
-      value={str}
+      value={disabled ? '' : str}
       placeholder={placeholder ?? t.budget.planPlaceholder}
+      disabled={disabled}
       onChange={(e) => setStr(e.target.value)}
       onBlur={commit}
       onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
@@ -119,7 +133,7 @@ export function BudgetScreen() {
           children,
           ownPlan,
           childPlanSum,
-          plan: ownPlan ?? childPlanSum,
+          plan: childPlanSum ?? ownPlan,
           spent: (spentBy.get(g.id) ?? 0) + children.reduce((s, c) => s + c.spent, 0),
         }
       })
@@ -182,10 +196,11 @@ export function BudgetScreen() {
                     </span>
                     {editMode ? (
                       <PlanInput
-                        key={`${month}:${l.cat.id}:${l.ownPlan ?? ''}`}
+                        key={`${month}:${l.cat.id}:${l.childPlanSum ?? l.ownPlan ?? ''}`}
                         month={month}
                         categoryId={l.cat.id}
-                        value={l.ownPlan}
+                        value={l.childPlanSum !== undefined ? undefined : l.ownPlan}
+                        disabled={l.childPlanSum !== undefined}
                         placeholder={l.childPlanSum !== undefined ? `Σ ${formatPlain(l.childPlanSum).replace(/,00$/, '')}` : t.budget.planPlaceholder}
                       />
                     ) : (
