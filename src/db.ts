@@ -73,6 +73,28 @@ export interface Rule {
   createdAt: number
 }
 
+export type RecurringFrequency = 'daily' | 'weekly' | 'monthly' | 'yearly' | 'custom_days'
+
+export interface Recurring {
+  id: string
+  name: string
+  kind: 'expense' | 'income'
+  /** grosze / centy */
+  amount: number
+  currency: Currency
+  categoryId: string
+  accountId?: string
+  frequency: RecurringFrequency
+  /** używane gdy frequency === 'custom_days' */
+  intervalDays?: number
+  /** YYYY-MM-DD */
+  nextDate: string
+  /** 'auto' = zapisuje od razu ('ok'), 'review' = wrzuca do kolejki sprawdzenia ('review') */
+  mode: 'auto' | 'review'
+  active: boolean
+  createdAt: number
+}
+
 export interface Meta {
   key: string
   value: unknown
@@ -93,6 +115,7 @@ export const db = new Dexie('wydatki') as Dexie & {
   budgets: EntityTable<Budget, 'id'>
   rules: EntityTable<Rule, 'id'>
   accounts: EntityTable<Account, 'id'>
+  recurring: EntityTable<Recurring, 'id'>
   meta: EntityTable<Meta, 'key'>
   outbox: Table<OutboxItem, [string, string]>
 }
@@ -126,6 +149,17 @@ db.version(3).stores({
   budgets: 'id, month, categoryId',
   rules: 'id, categoryId',
   accounts: 'id, currency, order',
+  meta: 'key',
+  outbox: '[table+id], ts',
+})
+
+db.version(4).stores({
+  categories: 'id, parentId, kind, order',
+  transactions: 'id, date, categoryId, status, importKey, createdAt, accountId',
+  budgets: 'id, month, categoryId',
+  rules: 'id, categoryId',
+  accounts: 'id, currency, order',
+  recurring: 'id, nextDate, active',
   meta: 'key',
   outbox: '[table+id], ts',
 })

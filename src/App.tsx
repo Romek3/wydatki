@@ -9,6 +9,7 @@ import { ToastProvider } from './components/Toast'
 import { TransactionsScreen } from './components/TransactionsScreen'
 import { db, ensureDefaults } from './db'
 import { LanguageProvider, useI18n } from './lib/i18n'
+import { processDueRecurring } from './lib/recurring'
 import { syncAvailable, useSyncState } from './lib/sync'
 
 interface TabDef {
@@ -86,9 +87,11 @@ function AppContent() {
   const dragRef = useRef<{ active: boolean; startX: number; pos: number; prevX: number } | null>(null)
 
   useEffect(() => {
-    if (!syncAvailable) {
-      ensureDefaults().catch(() => {})
+    const run = async () => {
+      if (!syncAvailable) await ensureDefaults()
+      await processDueRecurring()
     }
+    run().catch(() => {})
   }, [])
 
   const activeIdx = TABS.findIndex((t) => t.id === tab)

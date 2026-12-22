@@ -9,6 +9,7 @@ import { useI18n, type Lang } from '../lib/i18n'
 import { exportMoneyOkCsv, importMoneyOkCsv } from '../lib/moneyok'
 import { getThemeMode, setThemeMode, type ThemeMode } from '../lib/theme'
 import { useToast } from './Toast'
+import { RecurringManager } from './RecurringManager'
 import { SyncCard } from './SyncCard'
 import { CategorySelect } from './TransactionEditor'
 import { CatIcon, Sheet } from './ui'
@@ -292,11 +293,12 @@ export function SettingsScreen() {
   const { active: activeAccounts } = useAccounts()
   const fileRef = useRef<HTMLInputElement>(null)
   const moneyOkRef = useRef<HTMLInputElement>(null)
-  const [section, setSection] = useState<'menu' | 'categories' | 'accounts'>('menu')
+  const [section, setSection] = useState<'menu' | 'categories' | 'accounts' | 'recurring'>('menu')
   const [theme, setTheme] = useState<ThemeMode>(getThemeMode)
   const [persisted, setPersisted] = useState<boolean | null>(null)
   const [checkingUpdate, setCheckingUpdate] = useState(false)
   const info = useLiveQuery(async () => ({ last: await getMeta<number>('lastBackup'), count: await db.transactions.count() }), [])
+  const recurringCount = useLiveQuery(() => db.recurring.count(), []) ?? 0
 
   const checkForUpdates = async () => {
     setCheckingUpdate(true)
@@ -347,7 +349,7 @@ export function SettingsScreen() {
     }
   }
 
-  if (section === 'categories' || section === 'accounts') {
+  if (section === 'categories' || section === 'accounts' || section === 'recurring') {
     return (
       <div className="screen">
         <div className="sub-header">
@@ -355,7 +357,7 @@ export function SettingsScreen() {
             ‹ {t.tabs.settings}
           </button>
         </div>
-        {section === 'categories' ? <CategoryManager /> : <AccountsManager />}
+        {section === 'categories' ? <CategoryManager /> : section === 'accounts' ? <AccountsManager /> : <RecurringManager />}
       </div>
     )
   }
@@ -374,6 +376,15 @@ export function SettingsScreen() {
           <span className="menu-item-title">{t.accounts.menu}</span>
           <span className="menu-item-right">
             <span>{activeAccounts.length}</span>
+            <span className="menu-chev">›</span>
+          </span>
+        </button>
+        <button className="menu-item" onClick={() => setSection('recurring')}>
+          <span className="menu-item-title">
+            {lang === 'uk' ? '🔁 Автоплатежі' : lang === 'pl' ? '🔁 Płatności cykliczne' : '🔁 Recurring payments'}
+          </span>
+          <span className="menu-item-right">
+            <span>{recurringCount}</span>
             <span className="menu-chev">›</span>
           </span>
         </button>
