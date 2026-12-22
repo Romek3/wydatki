@@ -23,6 +23,7 @@ export function AddScreen() {
   const [toAccountId, setToAccountId] = useState<string>('')
   const [toAmountStr, setToAmountStr] = useState('')
   const [openGroup, setOpenGroup] = useState<CategoryNode | null>(null)
+  const [accountsOpen, setAccountsOpen] = useState(false)
   const [shake, setShake] = useState(false)
   const [editing, setEditing] = useState<Transaction | null>(null)
   const amountRef = useRef<HTMLInputElement>(null)
@@ -171,18 +172,44 @@ export function AddScreen() {
         )}
       </div>
 
-      {accounts.length > 0 && (
-        <div className="acc-strip">
-          {accounts.map((a) => {
-            const bal = balances.get(a.id) ?? a.initialBalance
-            const active = a.id === selectedAcc?.id
-            return (
-              <button key={a.id} type="button" className={`acc-pill ${active ? 'active' : ''}`} onClick={() => setAccountId(a.id)}>
-                <span className="acc-pill-name">{a.name}</span>
-                <span className="acc-pill-bal">{formatMoney(bal, a.currency)}</span>
-              </button>
-            )
-          })}
+      {accounts.length > 0 && selectedAcc && (
+        <div className={`acc-dropdown ${accountsOpen ? 'open' : ''}`}>
+          <button
+            type="button"
+            className="acc-dropdown-trigger"
+            onClick={() => accounts.length > 1 && setAccountsOpen((o) => !o)}
+          >
+            <CatIcon cat={selectedAcc} size={26} />
+            <span className="acc-dropdown-name">{selectedAcc.name}</span>
+            <span className="acc-dropdown-bal">
+              {formatMoney(balances.get(selectedAcc.id) ?? selectedAcc.initialBalance, selectedAcc.currency)}
+            </span>
+            {accounts.length > 1 && <span className="acc-dropdown-chev">{accountsOpen ? '▴' : '▾'}</span>}
+          </button>
+          {accountsOpen && (
+            <div className="acc-dropdown-list">
+              {accounts
+                .filter((a) => a.id !== selectedAcc.id)
+                .map((a) => {
+                  const bal = balances.get(a.id) ?? a.initialBalance
+                  return (
+                    <button
+                      key={a.id}
+                      type="button"
+                      className="acc-dropdown-item"
+                      onClick={() => {
+                        setAccountId(a.id)
+                        setAccountsOpen(false)
+                      }}
+                    >
+                      <CatIcon cat={a} size={24} />
+                      <span className="acc-dropdown-name">{a.name}</span>
+                      <span className="acc-dropdown-bal">{formatMoney(bal, a.currency)}</span>
+                    </button>
+                  )
+                })}
+            </div>
+          )}
         </div>
       )}
 
