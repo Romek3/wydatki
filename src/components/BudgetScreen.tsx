@@ -5,6 +5,7 @@ import { exportBackup } from '../lib/backup'
 import { useCategories } from '../lib/categories'
 import { addMonths, currentMonth, formatMoney, formatMonth, formatMonthName, formatPLN, formatPlain, monthRange, parseAmount } from '../lib/format'
 import { useI18n } from '../lib/i18n'
+import { StatsSheet } from './StatsSheet'
 import { useToast } from './Toast'
 import { TransactionEditor } from './TransactionEditor'
 import { TransactionRow } from './TransactionRow'
@@ -94,6 +95,7 @@ export function BudgetScreen() {
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
   const [viewingCat, setViewingCat] = useState<{ cat: Category; ids: string[] } | null>(null)
   const [editingTx, setEditingTx] = useState<Transaction | null>(null)
+  const [showStats, setShowStats] = useState(false)
 
   const txs = useLiveQuery(() => {
     const [from, to] = monthRange(month)
@@ -331,6 +333,11 @@ export function BudgetScreen() {
         <button className={`btn grow ${editMode ? 'primary' : ''}`} onClick={() => setEditMode((e) => !e)}>
           {editMode ? t.common.done : t.budget.editPlan}
         </button>
+        {!editMode && (
+          <button className="btn" onClick={() => setShowStats(true)} aria-label="Stats">
+            📊 {lang === 'uk' ? 'Статистика' : lang === 'pl' ? 'Statystyki' : 'Stats'}
+          </button>
+        )}
         {(editMode || budgetCount === 0) && prevBudgetCount > 0 && (
           <button className="btn grow" onClick={copyPrevPlan}>
             {t.budget.copyFrom(formatMonthName(prevMonth, lang))}
@@ -361,6 +368,7 @@ export function BudgetScreen() {
         </Sheet>
       )}
       {editingTx && <TransactionEditor tx={editingTx} onClose={() => setEditingTx(null)} />}
+      {showStats && <StatsSheet baseMonth={month} onClose={() => setShowStats(false)} />}
     </div>
   )
 }
