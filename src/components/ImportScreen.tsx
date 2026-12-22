@@ -57,9 +57,13 @@ export function ImportScreen() {
 
   const queue = useMemo(() => {
     const list = [...(reviewRaw ?? [])]
-    list.sort((a, b) => reviewRank(a) - reviewRank(b) || b.date.localeCompare(a.date))
+    list.sort((a, b) => {
+      const ra = ruleDraft?.txId === a.id ? 0 : reviewRank(a)
+      const rb = ruleDraft?.txId === b.id ? 0 : reviewRank(b)
+      return ra - rb || b.date.localeCompare(a.date)
+    })
     return list
-  }, [reviewRaw])
+  }, [reviewRaw, ruleDraft?.txId])
 
   const readyItems = useMemo(() => queue.filter((t) => t.suggestedAction === 'ignore' || !!t.categoryId), [queue])
 
@@ -101,7 +105,7 @@ export function ImportScreen() {
     if (!tx.categoryId) return
     await db.transactions.update(tx.id, { status: 'ok', updatedAt: Date.now() })
     if (ruleDraft?.txId === tx.id) setRuleDraft(null)
-    toast(t.import.approvedOne)
+    toast(t.import.approvedOne, { label: t.common.undo, run: () => db.transactions.update(tx.id, { status: 'review' }) })
   }
 
   const ignoreOne = async (tx: Transaction) => {
