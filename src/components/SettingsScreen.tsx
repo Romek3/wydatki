@@ -9,6 +9,7 @@ import { useI18n, type Lang } from '../lib/i18n'
 import { exportMoneyOkCsv, importMoneyOkCsv } from '../lib/moneyok'
 import { getThemeMode, setThemeMode, type ThemeMode } from '../lib/theme'
 import { useToast } from './Toast'
+import { ImportScreen } from './ImportScreen'
 import { RecurringManager } from './RecurringManager'
 import { SyncCard } from './SyncCard'
 import { CategorySelect } from './TransactionEditor'
@@ -293,12 +294,13 @@ export function SettingsScreen() {
   const { active: activeAccounts } = useAccounts()
   const fileRef = useRef<HTMLInputElement>(null)
   const moneyOkRef = useRef<HTMLInputElement>(null)
-  const [section, setSection] = useState<'menu' | 'categories' | 'accounts' | 'recurring' | 'data'>('menu')
+  const [section, setSection] = useState<'menu' | 'categories' | 'accounts' | 'recurring' | 'import' | 'data'>('menu')
   const [theme, setTheme] = useState<ThemeMode>(getThemeMode)
   const [persisted, setPersisted] = useState<boolean | null>(null)
   const [checkingUpdate, setCheckingUpdate] = useState(false)
   const info = useLiveQuery(async () => ({ last: await getMeta<number>('lastBackup'), count: await db.transactions.count() }), [])
   const recurringCount = useLiveQuery(() => db.recurring.count(), []) ?? 0
+  const reviewCount = useLiveQuery(() => db.transactions.where('status').equals('review').count(), []) ?? 0
 
   const checkForUpdates = async () => {
     setCheckingUpdate(true)
@@ -404,7 +406,7 @@ export function SettingsScreen() {
     </section>
   )
 
-  if (section === 'categories' || section === 'accounts' || section === 'recurring' || section === 'data') {
+  if (section === 'categories' || section === 'accounts' || section === 'recurring' || section === 'import' || section === 'data') {
     return (
       <div className="screen">
         <div className="sub-header">
@@ -418,6 +420,8 @@ export function SettingsScreen() {
           <AccountsManager />
         ) : section === 'recurring' ? (
           <RecurringManager />
+        ) : section === 'import' ? (
+          <ImportScreen />
         ) : (
           backupCard
         )}
@@ -448,6 +452,15 @@ export function SettingsScreen() {
           </span>
           <span className="menu-item-right">
             <span>{recurringCount}</span>
+            <span className="menu-chev">›</span>
+          </span>
+        </button>
+        <button className="menu-item" onClick={() => setSection('import')}>
+          <span className="menu-item-title">
+            {lang === 'uk' ? '📥 Імпорт PDF' : lang === 'pl' ? '📥 Import PDF' : '📥 Import PDF'}
+          </span>
+          <span className="menu-item-right">
+            {reviewCount > 0 && <span>{reviewCount}</span>}
             <span className="menu-chev">›</span>
           </span>
         </button>

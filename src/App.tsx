@@ -3,8 +3,8 @@ import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, typ
 import { AddScreen } from './components/AddScreen'
 import { AuthScreen } from './components/AuthScreen'
 import { BudgetScreen } from './components/BudgetScreen'
-import { ImportScreen } from './components/ImportScreen'
 import { SettingsScreen } from './components/SettingsScreen'
+import { SharedScreen } from './components/SharedScreen'
 import { ToastProvider } from './components/Toast'
 import { TransactionsScreen } from './components/TransactionsScreen'
 import { db, ensureDefaults } from './db'
@@ -13,7 +13,7 @@ import { processDueRecurring } from './lib/recurring'
 import { syncAvailable, useSyncState } from './lib/sync'
 
 interface TabDef {
-  id: 'add' | 'list' | 'import' | 'budget' | 'settings'
+  id: 'add' | 'list' | 'budget' | 'shared' | 'settings'
   color: string
   icon: ReactNode
 }
@@ -42,16 +42,6 @@ const TABS: TabDef[] = [
     ),
   },
   {
-    id: 'import',
-    color: '#a855f7',
-    icon: (
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M12 3v11m0 0-4-4m4 4 4-4" />
-        <path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" />
-      </svg>
-    ),
-  },
-  {
     id: 'budget',
     color: '#f59e0b',
     icon: (
@@ -59,6 +49,18 @@ const TABS: TabDef[] = [
         <rect x="4" y="12" width="4" height="8" rx="1" />
         <rect x="10" y="7" width="4" height="13" rx="1" />
         <rect x="16" y="4" width="4" height="16" rx="1" />
+      </svg>
+    ),
+  },
+  {
+    id: 'shared',
+    color: '#a855f7',
+    icon: (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <circle cx="9" cy="8" r="3" />
+        <path d="M3 19a6 6 0 0 1 12 0" />
+        <circle cx="17" cy="9" r="2.5" />
+        <path d="M16 14.2a5 5 0 0 1 5 4.8" />
       </svg>
     ),
   },
@@ -186,8 +188,8 @@ function AppContent() {
       <main className="app">
         {tab === 'add' && <AddScreen />}
         {tab === 'list' && <TransactionsScreen />}
-        {tab === 'import' && <ImportScreen />}
         {tab === 'budget' && <BudgetScreen />}
+        {tab === 'shared' && <SharedScreen />}
         {tab === 'settings' && <SettingsScreen />}
       </main>
       <nav
@@ -211,7 +213,7 @@ function AppContent() {
           >
             <span className="tab-icon-wrap">
               <span className="tab-icon">{item.icon}</span>
-              {item.id === 'import' && reviewCount > 0 && <span className="tab-badge">{reviewCount > 99 ? '99+' : reviewCount}</span>}
+              {item.id === 'settings' && reviewCount > 0 && <span className="tab-badge">{reviewCount > 99 ? '99+' : reviewCount}</span>}
             </span>
             <span>{t.tabs[item.id]}</span>
           </button>
