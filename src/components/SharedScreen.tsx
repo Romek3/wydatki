@@ -1,7 +1,8 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useMemo, useState } from 'react'
 import { db, type Currency, type Transaction } from '../db'
-import { currentMonth, formatMoney, formatPlain, newId, parseAmount, parseSignedAmount, todayISO } from '../lib/format'
+import { deliverFile } from '../lib/backup'
+import { currentMonth, formatMoney, formatMonth, formatPlain, newId, parseAmount, parseSignedAmount, todayISO } from '../lib/format'
 import { useI18n } from '../lib/i18n'
 import { computeSharedDebt, getSharedNames, setSharedNames } from '../lib/shared'
 import { useToast } from './Toast'
@@ -108,6 +109,9 @@ export function SharedScreen() {
           partnerLabel: 'Ім’я партнерки',
           saveNames: 'Зберегти імена',
           namesSaved: 'Імена збережено',
+          copyReport: '📋 Скопіювати для нотаток',
+          saveTxt: '📄 Зберегти .txt',
+          copiedToast: 'Текст скопійовано',
         }
       : lang === 'pl'
         ? {
@@ -138,6 +142,9 @@ export function SharedScreen() {
             partnerLabel: 'Imię partnerki',
             saveNames: 'Zapisz imiona',
             namesSaved: 'Imiona zapisane',
+            copyReport: '📋 Kopiuj do notatek',
+            saveTxt: '📄 Zapisz .txt',
+            copiedToast: 'Skopiowano tekst',
           }
         : {
             title: '🤝 Shared balance',
@@ -167,6 +174,9 @@ export function SharedScreen() {
             partnerLabel: 'Partner name',
             saveNames: 'Save names',
             namesSaved: 'Names saved',
+            copyReport: '📋 Copy for notes',
+            saveTxt: '📄 Save .txt',
+            copiedToast: 'Copied to clipboard',
           }
 
   const commitSettle = async () => {
@@ -219,6 +229,71 @@ export function SharedScreen() {
     setAdjustments(next)
     setEditDebtDraft(null)
     toast(s.adjSaved)
+  }
+
+  const buildReportText = () => {
+    const txs = (allOk ?? [])
+      .filter((t) => (scope === 'month' ? t.date.startsWith(month) : true))
+      .sort((a, b) => a.date.localeCompare(b.date) || a.createdAt - b.createdAt)
+    const header =
+      scope === 'month'
+        ? `📊 ${s.title.replace('🤝 ', '')} — ${formatMonth(month, lang)}`
+        : `📊 ${s.title.replace('🤝 ', '')} (${s.all})`
+    const fmtTx = (t: Transaction) => {
+      const d = t.date.slice(5).split('-').reverse().join('.')
+      const tag = t.split === 'half' ? '50/50' : t.split === 'full' ? '100%' : ''
+      const note = t.note ? ` · ${t.note}` : ''
+      return `${d} · ${formatMoney(t.amount, t.currency ?? 'PLN')}${tag ? ` (${tag})` : ''}${note}`
+    }
+
+    const myPaid = txs.filter((t) => t.kind === 'expense' && (t.paidBy ?? 'me') === 'me' && (t.split === 'half' || t.split === 'full'))
+    const partnerPaid = txs.filter((t) => t.kind === 'expense' && t.paidBy === 'partner' && (t.split === 'half' || t.split === 'full'))
+    const transfers = txs.filter((t) => t.kind === 'transfer' && t.split === 'full')
+
+    const lines: string[] = [header, '']
+    if (myPaid.length > 0) {
+      lines.push(`— ${names.me}:`)
+      for (const t of myPaid) lines.push(fmtTx(t))
+      lines.push('')
+    }
+    if (partnerPaid.length > 0) {
+      lines.push(`— ${names.partner}:`)
+      for (const t of partnerPaid) lines.push(fmtTx(t))
+      lines.push('')
+    }
+    if (transfers.length > 0) {
+      lines.push(`— ${s.historyTitle}:`)
+      for (const t of transfers) {
+        const d = t.date.slice(5).split('-').reverse().join('.')
+        const from = t.account || (t.paidBy === 'partner' ? names.partner : names.me)
+        const to = t.toAccountName || (t.paidBy === 'partner' ? names.me : names.partner)
+        lines.push(`${d} · ${from} → ${to}: ${formatMoney(t.amount, t.currency ?? 'PLN')}${t.note ? ` (${t.note})` : ''}`)
+      }
+      lines.push('')
+    }
+    for (const { cur, debt } of byCurrency) {
+      if (debt === 0) lines.push(`${s.settled} (${cur})`)
+      else if (debt > 0) lines.push(`${s.owesMe(names.partner)}: ${formatMoney(debt, cur)}`)
+      else lines.push(`${s.iOwe(names.partner)}: ${formatMoney(-debt, cur)}`)
+    }
+    return lines.join('\n')
+  }
+
+  const copyReport = async () => {
+    const text = buildReportText()
+    try {
+      await navigator.clipboard.writeText(text)
+      toast(s.copiedToast)
+    } catch {
+      window.prompt('', text)
+    }
+  }
+
+  const downloadReport = async () => {
+    const text = buildReportText()
+    const name = scope === 'month' ? `rozliczenie-${month}.txt` : `rozliczenie-${todayISO()}.txt`
+    const file = new File([text], name, { type: 'text/plain;charset=utf-8' })
+    await deliverFile(file)
   }
 
   const saveNames = () => {
@@ -312,6 +387,14 @@ export function SharedScreen() {
             </div>
           </div>
         ))}
+        <div className="row gap" style={{ marginTop: 4 }}>
+          <button className="btn small grow" onClick={() => void copyReport()}>
+            {s.copyReport}
+          </button>
+          <button className="btn small" onClick={() => void downloadReport()}>
+            {s.saveTxt}
+          </button>
+        </div>
       </section>
 
       <section className="card">
