@@ -1,11 +1,36 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useMemo, useState } from 'react'
-import { db, type Currency } from '../db'
-import { currentMonth, formatMoney, newId, todayISO } from '../lib/format'
+import { db, type Currency, type Transaction } from '../db'
+import { currentMonth, formatMoney, formatPlain, newId, parseAmount, parseSignedAmount, todayISO } from '../lib/format'
 import { useI18n } from '../lib/i18n'
 import { computeSharedDebt, getSharedNames, setSharedNames } from '../lib/shared'
 import { useToast } from './Toast'
-import { MonthSwitcher } from './ui'
+import { TransactionEditor } from './TransactionEditor'
+import { MonthSwitcher, Sheet } from './ui'
+
+const ADJUST_KEY = 'wydatki-shared-adjust'
+
+interface DebtAdjust {
+  /** offset in minor units: positive = partner owes me more */
+  offset: number
+  /** ISO date YYYY-MM-DD */
+  updatedAt: string
+}
+
+type AdjustMap = Partial<Record<Currency, DebtAdjust>>
+
+function loadAdjustments(): AdjustMap {
+  try {
+    const raw = localStorage.getItem(ADJUST_KEY)
+    return raw ? (JSON.parse(raw) as AdjustMap) : {}
+  } catch {
+    return {}
+  }
+}
+
+function saveAdjustments(map: AdjustMap) {
+  localStorage.setItem(ADJUST_KEY, JSON.stringify(map))
+}
 
 export function SharedScreen() {
   const toast = useToast()
@@ -15,21 +40,43 @@ export function SharedScreen() {
   const [names, setNames] = useState(() => getSharedNames(lang))
   const [meDraft, setMeDraft] = useState(names.me)
   const [partnerDraft, setPartnerDraft] = useState(names.partner)
+  const [adjustments, setAdjustments] = useState<AdjustMap>(() => loadAdjustments())
+
+  const [settleDraft, setSettleDraft] = useState<{ cur: Currency; debt: number; amountStr: string; date: string; note: string } | null>(null)
+  const [editDebtDraft, setEditDebtDraft] = useState<{ cur: Currency; baseDebt: number; targetStr: string } | null>(null)
+  const [editingTx, setEditingTx] = useState<Transaction | null>(null)
 
   const allOk = useLiveQuery(() => db.transactions.where('status').equals('ok').toArray(), [])
 
-  const { byCurrency } = useMemo(() => {
-    const txs = (allOk ?? []).filter((t) => (scope === 'month' ? t.date.startsWith(month) : true))
+  const { byCurrency, history } = useMemo(() => {
+    const all = allOk ?? []
+    const txs = scope === 'month' ? all.filter((t) => t.date.startsWith(month)) : all
     const currencies = new Set<Currency>()
     for (const t of txs) {
       if (t.split === 'half' || t.split === 'full') currencies.add(t.currency ?? 'PLN')
     }
-    const list = [...currencies].map((cur) => ({
-      cur,
-      debt: computeSharedDebt(txs.filter((t) => (t.currency ?? 'PLN') === cur)),
-    }))
-    return { byCurrency: list }
-  }, [allOk, scope, month])
+    for (const cur of Object.keys(adjustments) as Currency[]) {
+      if (adjustments[cur]) currencies.add(cur)
+    }
+    if (currencies.size === 0) currencies.add('PLN')
+
+    const list = [...currencies].map((cur) => {
+      const baseDebt = computeSharedDebt(txs.filter((t) => (t.currency ?? 'PLN') === cur))
+      const adj = scope === 'all' ? adjustments[cur] : undefined
+      return {
+        cur,
+        baseDebt,
+        debt: baseDebt + (adj?.offset ?? 0),
+        updatedAt: adj?.updatedAt,
+      }
+    })
+
+    const hist = txs
+      .filter((t) => t.kind === 'transfer' && t.split === 'full')
+      .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt)
+
+    return { byCurrency: list, history: hist }
+  }, [allOk, scope, month, adjustments])
 
   const s =
     lang === 'uk'
@@ -41,9 +88,21 @@ export function SharedScreen() {
           owesMe: (who: string) => `${who} винна мені`,
           iOwe: (who: string) => `Я винен: ${who}`,
           settle: '✓ Розрахуватися',
-          settleConfirm: (amt: string) => `Додати переказ на ${amt}, щоб обнулити борг?`,
+          settleTitle: 'Розрахунок боргу',
+          settleAmount: 'Сума розрахунку',
+          settleDate: 'Дата',
+          settleNote: 'Нотатка',
+          settleSave: 'Зберегти розрахунок',
           settledToast: 'Розрахунок збережено',
           note: 'Спільний розрахунок',
+          editDebt: '✏️ Коригувати',
+          editDebtTitle: 'Коригувати актуальний борг',
+          editDebtHint: 'Введіть бажану суму (+ якщо винна вам, − якщо винні ви).',
+          lastEdited: (d: string) => `Остання правка: ${d.split('-').reverse().join('.')}`,
+          resetAdj: 'Скинути правку',
+          adjSaved: 'Борг оновлено',
+          historyTitle: 'Історія розрахунків',
+          historyEmpty: 'Ще немає проведених розрахунків.',
           namesTitle: 'Імена учасників',
           meLabel: 'Моє ім’я',
           partnerLabel: 'Ім’я партнерки',
@@ -59,9 +118,21 @@ export function SharedScreen() {
             owesMe: (who: string) => `${who} jest mi winna`,
             iOwe: (who: string) => `Jestem winien: ${who}`,
             settle: '✓ Rozlicz',
-            settleConfirm: (amt: string) => `Dodać przelew na ${amt}, aby wyzerować saldo?`,
+            settleTitle: 'Rozliczenie długu',
+            settleAmount: 'Kwota rozliczenia',
+            settleDate: 'Data',
+            settleNote: 'Notatka',
+            settleSave: 'Zapisz rozliczenie',
             settledToast: 'Rozliczenie zapisane',
             note: 'Rozliczenie wspólne',
+            editDebt: '✏️ Korekta',
+            editDebtTitle: 'Koryguj aktualny dług',
+            editDebtHint: 'Wpisz docelową kwotę (+ jeśli jest Ci winna, − jeśli Ty jesteś winien).',
+            lastEdited: (d: string) => `Ostatnia zmiana: ${d.split('-').reverse().join('.')}`,
+            resetAdj: 'Resetuj korektę',
+            adjSaved: 'Dług zaktualizowany',
+            historyTitle: 'Historia rozliczeń',
+            historyEmpty: 'Brak zapisanych rozliczeń.',
             namesTitle: 'Imiona',
             meLabel: 'Moje imię',
             partnerLabel: 'Imię partnerki',
@@ -76,9 +147,21 @@ export function SharedScreen() {
             owesMe: (who: string) => `${who} owes me`,
             iOwe: (who: string) => `I owe ${who}`,
             settle: '✓ Settle up',
-            settleConfirm: (amt: string) => `Add a transfer of ${amt} to settle the balance?`,
+            settleTitle: 'Settle balance',
+            settleAmount: 'Amount',
+            settleDate: 'Date',
+            settleNote: 'Note',
+            settleSave: 'Save settlement',
             settledToast: 'Settlement saved',
             note: 'Shared settlement',
+            editDebt: '✏️ Adjust',
+            editDebtTitle: 'Adjust current balance',
+            editDebtHint: 'Enter target balance (+ if owed to you, − if you owe).',
+            lastEdited: (d: string) => `Last edited: ${d.split('-').reverse().join('.')}`,
+            resetAdj: 'Reset adjustment',
+            adjSaved: 'Balance updated',
+            historyTitle: 'Settlement history',
+            historyEmpty: 'No settlements recorded yet.',
             namesTitle: 'Names',
             meLabel: 'My name',
             partnerLabel: 'Partner name',
@@ -86,31 +169,56 @@ export function SharedScreen() {
             namesSaved: 'Names saved',
           }
 
-  const settle = async (cur: Currency, debt: number) => {
-    const abs = Math.abs(debt)
-    if (abs === 0) return
-    if (!window.confirm(s.settleConfirm(formatMoney(abs, cur)))) return
+  const commitSettle = async () => {
+    if (!settleDraft) return
+    const amt = parseAmount(settleDraft.amountStr)
+    if (!amt || amt <= 0) return
     const now = Date.now()
-    const fromName = debt > 0 ? names.partner : names.me
-    const toName = debt > 0 ? names.me : names.partner
+    const fromName = settleDraft.debt > 0 ? names.partner : names.me
+    const toName = settleDraft.debt > 0 ? names.me : names.partner
     await db.transactions.add({
       id: newId(),
-      date: todayISO(),
-      amount: abs,
+      date: settleDraft.date,
+      amount: amt,
       categoryId: '',
-      note: s.note,
+      note: settleDraft.note.trim() || s.note,
       kind: 'transfer',
-      currency: cur,
+      currency: settleDraft.cur,
       account: fromName,
       toAccountName: toName,
-      paidBy: debt > 0 ? 'partner' : 'me',
+      paidBy: settleDraft.debt > 0 ? 'partner' : 'me',
       split: 'full',
       source: 'manual',
       status: 'ok',
       createdAt: now,
       updatedAt: now,
     })
+    setSettleDraft(null)
     toast(s.settledToast)
+  }
+
+  const commitAdjust = () => {
+    if (!editDebtDraft) return
+    const target = editDebtDraft.targetStr.trim() === '' ? 0 : parseSignedAmount(editDebtDraft.targetStr)
+    if (target === null) return
+    const offset = target - editDebtDraft.baseDebt
+    const next: AdjustMap = {
+      ...adjustments,
+      [editDebtDraft.cur]: { offset, updatedAt: todayISO() },
+    }
+    saveAdjustments(next)
+    setAdjustments(next)
+    setEditDebtDraft(null)
+    toast(s.adjSaved)
+  }
+
+  const resetAdjust = (cur: Currency) => {
+    const next: AdjustMap = { ...adjustments }
+    delete next[cur]
+    saveAdjustments(next)
+    setAdjustments(next)
+    setEditDebtDraft(null)
+    toast(s.adjSaved)
   }
 
   const saveNames = () => {
@@ -144,14 +252,14 @@ export function SharedScreen() {
           </div>
         </div>
 
-        {byCurrency.length === 0 ? (
-          <div className="muted">{s.settled}</div>
-        ) : (
-          byCurrency.map(({ cur, debt }) => (
-            <div key={cur} className="row gap center-v">
+        {byCurrency.map(({ cur, baseDebt, debt, updatedAt }) => (
+          <div key={cur} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <div className="row gap center-v">
               <div className="grow">
                 {debt === 0 ? (
-                  <div className="muted">{s.settled}</div>
+                  <div className="muted" style={{ fontWeight: 600 }}>
+                    {s.settled} ({cur})
+                  </div>
                 ) : debt > 0 ? (
                   <>
                     <div className="muted small">{s.owesMe(names.partner)}</div>
@@ -167,14 +275,72 @@ export function SharedScreen() {
                     </div>
                   </>
                 )}
+                {updatedAt && <div className="muted small">{s.lastEdited(updatedAt)}</div>}
               </div>
-              {debt !== 0 && (
-                <button className="btn small primary" onClick={() => void settle(cur, debt)}>
-                  {s.settle}
-                </button>
-              )}
+              <div className="row gap" style={{ gap: 6 }}>
+                {scope === 'all' && (
+                  <button
+                    className="btn small"
+                    onClick={() =>
+                      setEditDebtDraft({
+                        cur,
+                        baseDebt,
+                        targetStr: formatPlain(debt).replace(/,00$/, ''),
+                      })
+                    }
+                  >
+                    {s.editDebt}
+                  </button>
+                )}
+                {debt !== 0 && (
+                  <button
+                    className="btn small primary"
+                    onClick={() =>
+                      setSettleDraft({
+                        cur,
+                        debt,
+                        amountStr: formatPlain(Math.abs(debt)).replace(/,00$/, ''),
+                        date: todayISO(),
+                        note: s.note,
+                      })
+                    }
+                  >
+                    {s.settle}
+                  </button>
+                )}
+              </div>
             </div>
-          ))
+          </div>
+        ))}
+      </section>
+
+      <section className="card">
+        <h3>{s.historyTitle}</h3>
+        {history.length === 0 ? (
+          <p className="hint">{s.historyEmpty}</p>
+        ) : (
+          <div className="stack" style={{ gap: 6 }}>
+            {history.map((tx) => {
+              const from = tx.account || (tx.paidBy === 'partner' ? names.partner : names.me)
+              const to = tx.toAccountName || (tx.paidBy === 'partner' ? names.me : names.partner)
+              return (
+                <button key={tx.id} className="cat-row cat-row-main" onClick={() => setEditingTx(tx)}>
+                  <div className="grow" style={{ textAlign: 'left', minWidth: 0 }}>
+                    <div style={{ fontWeight: 600 }}>
+                      {from} → {to}
+                    </div>
+                    <div className="muted small">
+                      {tx.date.split('-').reverse().join('.')}
+                      {tx.note ? ` · ${tx.note}` : ''}
+                    </div>
+                  </div>
+                  <span style={{ fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
+                    {formatMoney(tx.amount, tx.currency ?? 'PLN')}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
         )}
       </section>
 
@@ -194,6 +360,59 @@ export function SharedScreen() {
           </button>
         </div>
       </section>
+
+      {settleDraft && (
+        <Sheet title={`${s.settleTitle} (${settleDraft.cur})`} onClose={() => setSettleDraft(null)}>
+          <div className="stack">
+            <label className="field">
+              <span>{s.settleAmount}</span>
+              <input
+                inputMode="decimal"
+                value={settleDraft.amountStr}
+                onChange={(e) => setSettleDraft({ ...settleDraft, amountStr: e.target.value })}
+                autoFocus
+              />
+            </label>
+            <label className="field">
+              <span>{s.settleDate}</span>
+              <input type="date" value={settleDraft.date} onChange={(e) => setSettleDraft({ ...settleDraft, date: e.target.value })} />
+            </label>
+            <label className="field">
+              <span>{s.settleNote}</span>
+              <input value={settleDraft.note} onChange={(e) => setSettleDraft({ ...settleDraft, note: e.target.value })} />
+            </label>
+            <button className="btn primary" onClick={() => void commitSettle()} disabled={!parseAmount(settleDraft.amountStr)}>
+              {s.settleSave}
+            </button>
+          </div>
+        </Sheet>
+      )}
+
+      {editDebtDraft && (
+        <Sheet title={`${s.editDebtTitle} (${editDebtDraft.cur})`} onClose={() => setEditDebtDraft(null)}>
+          <p className="hint">{s.editDebtHint}</p>
+          <div className="stack">
+            <input
+              inputMode="decimal"
+              value={editDebtDraft.targetStr}
+              onChange={(e) => setEditDebtDraft({ ...editDebtDraft, targetStr: e.target.value })}
+              autoFocus
+            />
+            <div className="row gap">
+              {adjustments[editDebtDraft.cur] && (
+                <button className="btn danger" onClick={() => resetAdjust(editDebtDraft.cur)}>
+                  {s.resetAdj}
+                </button>
+              )}
+              <button className="btn primary grow" onClick={commitAdjust}>
+                {s.saveNames.replace(s.namesTitle, '') ? (lang === 'uk' ? 'Зберегти' : lang === 'pl' ? 'Zapisz' : 'Save') : 'Save'}
+              </button>
+            </div>
+          </div>
+        </Sheet>
+      )}
+
+      {editingTx && <TransactionEditor tx={editingTx} onClose={() => setEditingTx(null)} />}
     </div>
   )
 }
