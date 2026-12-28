@@ -19,6 +19,7 @@ import { getSharedNames, sharedStrings, SPLIT_MODES, splitLabel, type Payer, typ
 import { useToast } from './Toast'
 import { SwipeRow } from './SwipeRow'
 import { CategorySelect } from './TransactionEditor'
+import { Sheet } from './ui'
 
 function reviewRank(t: Transaction): number {
   if (t.suggestedAction === 'ignore') return 2
@@ -65,6 +66,7 @@ export function ImportScreen() {
   const [replaceDraft, setReplaceDraft] = useState('')
   const [applyOnImport, setApplyOnImport] = useState(() => getApplyMaskOnImport())
   const [maskAmounts, setMaskAmounts] = useState(true)
+  const [samplePreview, setSamplePreview] = useState<{ fileName: string; text: string } | null>(null)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
   const addMaskRule = () => {
@@ -488,19 +490,10 @@ export function ImportScreen() {
                 setSampleBusy(true)
                 try {
                   const txt = await exportAnonymizedSample(file, maskRules, maskAmounts)
-                  const out = new File([txt], `sample-${file.name.replace(/\.pdf$/i, '')}.txt`, {
-                    type: 'text/plain;charset=utf-8',
+                  setSamplePreview({
+                    fileName: `sample-${file.name.replace(/\.pdf$/i, '')}.txt`,
+                    text: txt,
                   })
-                  const ok = await deliverFile(out)
-                  if (ok) {
-                    toast(
-                      lang === 'uk'
-                        ? 'Анонімізований зразок готовий'
-                        : lang === 'pl'
-                          ? 'Zanonimizowana próbka gotowa'
-                          : 'Anonymized sample ready',
-                    )
-                  }
                 } catch (err) {
                   toast((err as Error).message)
                 } finally {
@@ -512,14 +505,90 @@ export function ImportScreen() {
               {sampleBusy
                 ? '…'
                 : lang === 'uk'
-                  ? '📄 Експортувати анонімізований зразок (.txt)'
+                  ? '👁️ Підготувати й переглянути (.txt)'
                   : lang === 'pl'
-                    ? '📄 Eksportuj zanonimizowaną próbkę (.txt)'
-                    : '📄 Export anonymized sample (.txt)'}
+                    ? '👁️ Przygotuj i podglądnij (.txt)'
+                    : '👁️ Prepare & preview (.txt)'}
             </button>
           </div>
         )}
       </section>
+
+      {samplePreview && (
+        <Sheet
+          title={
+            lang === 'uk'
+              ? '👁️ Попередній перегляд (.txt)'
+              : lang === 'pl'
+                ? '👁️ Podgląd pliku (.txt)'
+                : '👁️ File preview (.txt)'
+          }
+          onClose={() => setSamplePreview(null)}
+        >
+          <p className="hint" style={{ marginTop: 0 }}>
+            {lang === 'uk'
+              ? 'Перевір текст (можеш одразу щось підправити вручну) перед збереженням чи відправкою.'
+              : lang === 'pl'
+                ? 'Sprawdź tekst (możesz go od razu poprawić ręcznie) przed zapisaniem lub wysłaniem.'
+                : 'Review the text (you can edit it manually) before saving or sharing.'}
+          </p>
+          <textarea
+            value={samplePreview.text}
+            onChange={(e) => setSamplePreview({ ...samplePreview, text: e.target.value })}
+            rows={14}
+            style={{
+              width: '100%',
+              fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+              fontSize: 12,
+              lineHeight: 1.4,
+              marginBottom: 12,
+              resize: 'vertical',
+            }}
+          />
+          <div className="row gap">
+            <button
+              type="button"
+              className="btn grow"
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(samplePreview.text)
+                  toast(lang === 'uk' ? 'Скопійовано в буфер' : lang === 'pl' ? 'Skopiowano do schowka' : 'Copied to clipboard')
+                } catch {
+                  toast(lang === 'uk' ? 'Не вдалося скопіювати' : lang === 'pl' ? 'Nie udało się skopiować' : 'Copy failed')
+                }
+              }}
+            >
+              {lang === 'uk' ? '📋 Скопіювати' : lang === 'pl' ? '📋 Kopiuj' : '📋 Copy'}
+            </button>
+            <button
+              type="button"
+              className="btn primary grow"
+              onClick={async () => {
+                try {
+                  const out = new File([samplePreview.text], samplePreview.fileName, {
+                    type: 'text/plain;charset=utf-8',
+                  })
+                  const ok = await deliverFile(out)
+                  if (ok) {
+                    toast(
+                      lang === 'uk'
+                        ? 'Анонімізований зразок збережено'
+                        : lang === 'pl'
+                          ? 'Zanonimizowana próbka zapisana'
+                          : 'Anonymized sample saved',
+                    )
+                    setSamplePreview(null)
+                  }
+                } catch (err) {
+                  toast((err as Error).message)
+                }
+              }}
+            >
+              {lang === 'uk' ? '💾 Зберегти .txt' : lang === 'pl' ? '💾 Zapisz .txt' : '💾 Save .txt'}
+            </button>
+          </div>
+        </Sheet>
+      )}
     </div>
   )
 }
