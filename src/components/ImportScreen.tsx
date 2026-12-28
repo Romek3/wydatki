@@ -5,7 +5,15 @@ import { deliverFile } from '../lib/backup'
 import { useCategories } from '../lib/categories'
 import { formatPLN, newId } from '../lib/format'
 import { useI18n } from '../lib/i18n'
-import { exportAnonymizedSample, importPdfFile } from '../lib/importPdf'
+import {
+  exportAnonymizedSample,
+  getApplyMaskOnImport,
+  getMaskRules,
+  importPdfFile,
+  saveMaskRules,
+  setApplyMaskOnImport,
+  type MaskRule,
+} from '../lib/importPdf'
 import { matchRule, suggestPattern } from '../lib/rules'
 import { getSharedNames, sharedStrings, SPLIT_MODES, splitLabel, type Payer, type SplitMode } from '../lib/shared'
 import { useToast } from './Toast'
@@ -52,9 +60,33 @@ export function ImportScreen() {
   const [busy, setBusy] = useState(false)
   const [sampleBusy, setSampleBusy] = useState(false)
   const [showSample, setShowSample] = useState(false)
-  const [extraWords, setExtraWords] = useState('')
+  const [maskRules, setMaskRules] = useState<MaskRule[]>(() => getMaskRules())
+  const [findDraft, setFindDraft] = useState('')
+  const [replaceDraft, setReplaceDraft] = useState('')
+  const [applyOnImport, setApplyOnImport] = useState(() => getApplyMaskOnImport())
   const [maskAmounts, setMaskAmounts] = useState(true)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
+
+  const addMaskRule = () => {
+    const find = findDraft.trim()
+    if (find.length < 2) return
+    const next = [...maskRules, { id: newId(), find, replace: replaceDraft.trim() }]
+    setMaskRules(next)
+    saveMaskRules(next)
+    setFindDraft('')
+    setReplaceDraft('')
+  }
+
+  const removeMaskRule = (id: string) => {
+    const next = maskRules.filter((r) => r.id !== id)
+    setMaskRules(next)
+    saveMaskRules(next)
+  }
+
+  const toggleApplyOnImport = (v: boolean) => {
+    setApplyOnImport(v)
+    setApplyMaskOnImport(v)
+  }
   const [showRules, setShowRules] = useState(false)
   const [ruleDraft, setRuleDraft] = useState<{ txId: string; pattern: string; categoryId: string } | null>(null)
 
@@ -360,36 +392,79 @@ export function ImportScreen() {
         <button className="day-header" onClick={() => setShowSample((s) => !s)} style={{ width: '100%' }}>
           <span>
             {lang === 'uk'
-              ? '📄 Зразок нового банку (.txt)'
+              ? `🛡️ Анонімізація та зразок (.txt)${maskRules.length ? ` (${maskRules.length})` : ''}`
               : lang === 'pl'
-                ? '📄 Próbka nowego banku (.txt)'
-                : '📄 New bank sample (.txt)'}
+                ? `🛡️ Anonimizacja i próbka (.txt)${maskRules.length ? ` (${maskRules.length})` : ''}`
+                : `🛡️ Anonymization & sample (.txt)${maskRules.length ? ` (${maskRules.length})` : ''}`}
           </span>
           <span className="muted">{showSample ? '▾' : '▸'}</span>
         </button>
         {showSample && (
-          <div className="stack" style={{ marginTop: 10, gap: 8 }}>
+          <div className="stack" style={{ marginTop: 10, gap: 10 }}>
             <p className="hint" style={{ margin: 0 }}>
               {lang === 'uk'
-                ? 'Витягує перші 35 рядків PDF локально на пристрої та замінює IBAN, картки, email, телефони, PESEL/NIP і довгі коди. Перед відправкою переглянь файл (імена людей регулярки можуть не впізнати).'
+                ? 'Список фраз зберігається лише локально на цьому пристрої (у Supabase не надсилається). Якщо залишити поле «На що» порожнім — замінить на [***].'
                 : lang === 'pl'
-                  ? 'Wyciąga pierwsze 35 linii PDF lokalnie na urządzeniu i zamienia IBAN, karty, email, telefony, PESEL/NIP i długie kody. Przed wysłaniem sprawdź plik (imiona i nazwiska wpisz poniżej).'
-                  : 'Extracts the first 35 PDF lines locally and replaces IBAN, cards, email, phones, IDs, and long codes. Review the file before sharing.'}
+                  ? 'Lista fraz zapisuje się wyłącznie lokalnie na tym urządzeniu (nie trafia do Supabase). Puste pole „Na co” zamieni tekst na [***].'
+                  : 'Phrases are stored locally on this device only (never synced to Supabase). Leave replacement empty to use [***].'}
             </p>
-            <label className="field" style={{ marginBottom: 0 }}>
-              <span>
-                {lang === 'uk'
-                  ? 'Додаткові слова для заміни (через кому)'
-                  : lang === 'pl'
-                    ? 'Dodatkowe słowa do zamiany (po przecinku)'
-                    : 'Extra words to mask (comma-separated)'}
-              </span>
+
+            {maskRules.length > 0 && (
+              <div className="stack" style={{ gap: 6 }}>
+                {maskRules.map((r) => (
+                  <div key={r.id} className="row gap center-v rule-row">
+                    <div className="grow small">
+                      <strong>{r.find}</strong> → <span className="muted">{r.replace || '[***]'}</span>
+                    </div>
+                    <button
+                      type="button"
+                      className="icon-btn small"
+                      onClick={() => removeMaskRule(r.id)}
+                      aria-label={t.common.delete}
+                    >
+                      ✕
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="stack" style={{ gap: 6 }}>
+              <div className="row gap">
+                <input
+                  className="grow"
+                  value={findDraft}
+                  onChange={(e) => setFindDraft(e.target.value)}
+                  placeholder={lang === 'uk' ? 'Що замінити (напр. Roman Żukowski)' : lang === 'pl' ? 'Co zamienić (np. Jan Kowalski)' : 'Find (e.g. John Doe)'}
+                />
+                <input
+                  className="grow"
+                  value={replaceDraft}
+                  onChange={(e) => setReplaceDraft(e.target.value)}
+                  placeholder={lang === 'uk' ? 'На що (порожньо = [***])' : lang === 'pl' ? 'Na co (puste = [***])' : 'Replace (empty = [***])'}
+                />
+              </div>
+              <button type="button" className="btn small" disabled={findDraft.trim().length < 2} onClick={addMaskRule}>
+                + {lang === 'uk' ? 'Додати правило' : lang === 'pl' ? 'Dodaj regułę' : 'Add rule'}
+              </button>
+            </div>
+
+            <label className="row gap center-v">
               <input
-                value={extraWords}
-                onChange={(e) => setExtraWords(e.target.value)}
-                placeholder={lang === 'uk' ? 'Ім’я, прізвище, адреса' : lang === 'pl' ? 'Imię, nazwisko, adres' : 'Name, surname, address'}
+                type="checkbox"
+                checked={applyOnImport}
+                onChange={(e) => toggleApplyOnImport(e.target.checked)}
+                style={{ width: 'auto' }}
               />
+              <span className="small">
+                {lang === 'uk'
+                  ? 'Застосовувати ці правила також при звичайному імпорті PDF'
+                  : lang === 'pl'
+                    ? 'Stosuj te reguły także przy zwykłym imporcie PDF'
+                    : 'Also apply these rules during regular PDF import'}
+              </span>
             </label>
+
             <label className="row gap center-v">
               <input
                 type="checkbox"
@@ -397,8 +472,8 @@ export function ImportScreen() {
                 onChange={(e) => setMaskAmounts(e.target.checked)}
                 style={{ width: 'auto' }}
               />
-              <span>
-                {lang === 'uk' ? 'Замінити суми на 12,34' : lang === 'pl' ? 'Zamień kwoty na 12,34' : 'Replace amounts with 12.34'}
+              <span className="small">
+                {lang === 'uk' ? 'У зразку .txt замінити суми на 12,34' : lang === 'pl' ? 'W próbce .txt zamień kwoty na 12,34' : 'In .txt sample replace amounts with 12.34'}
               </span>
             </label>
             <input
@@ -412,11 +487,7 @@ export function ImportScreen() {
                 if (!file) return
                 setSampleBusy(true)
                 try {
-                  const words = extraWords
-                    .split(',')
-                    .map((w) => w.trim())
-                    .filter(Boolean)
-                  const txt = await exportAnonymizedSample(file, words, maskAmounts)
+                  const txt = await exportAnonymizedSample(file, maskRules, maskAmounts)
                   const out = new File([txt], `sample-${file.name.replace(/\.pdf$/i, '')}.txt`, {
                     type: 'text/plain;charset=utf-8',
                   })

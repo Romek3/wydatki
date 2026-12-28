@@ -35,9 +35,49 @@ export interface ImportSummary {
   duplicates: number
 }
 
-/** Automatyczne maskowanie danych wrażliwych (IBAN, karty, email, telefon, PESEL/NIP, długie kody). */
-export function sanitizeSensitiveText(input: string, extraWords: string[] = [], maskAmounts = false): string {
+export interface MaskRule {
+  id: string
+  find: string
+  /** Empty string defaults to '[***]' */
+  replace: string
+}
+
+const MASK_RULES_KEY = 'wydatki-mask-rules'
+const MASK_ON_IMPORT_KEY = 'wydatki-mask-on-import'
+
+export function getMaskRules(): MaskRule[] {
+  try {
+    const raw = localStorage.getItem(MASK_RULES_KEY)
+    return raw ? (JSON.parse(raw) as MaskRule[]) : []
+  } catch {
+    return []
+  }
+}
+
+export function saveMaskRules(rules: MaskRule[]) {
+  localStorage.setItem(MASK_RULES_KEY, JSON.stringify(rules))
+}
+
+export function getApplyMaskOnImport(): boolean {
+  return localStorage.getItem(MASK_ON_IMPORT_KEY) === '1'
+}
+
+export function setApplyMaskOnImport(value: boolean) {
+  localStorage.setItem(MASK_ON_IMPORT_KEY, value ? '1' : '0')
+}
+
+/** Automatyczne maskowanie danych wrażliwych (IBAN, karty, email, telefon, PESEL/NIP, długie kody + własne reguły). */
+export function sanitizeSensitiveText(input: string, customRules: MaskRule[] = [], maskAmounts = false): string {
   let out = input
+  // Najpierw własne frazy użytkownika (dłuższe najpierw, żeby „Roman Żukowski” miało priorytet nad „Roman”).
+  const sortedRules = [...customRules]
+    .filter((r) => r.find.trim().length >= 2)
+    .sort((a, b) => b.find.trim().length - a.find.trim().length)
+  for (const r of sortedRules) {
+    const escaped = r.find.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const replacement = r.replace.trim() || '[***]'
+    out = out.replace(new RegExp(escaped, 'gi'), replacement)
+  }
   // Email
   out = out.replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, '[EMAIL]')
   // IBAN (PL + 26 cyfr / inne kraje 2 litery + 14..30 znaków)
@@ -53,13 +93,6 @@ export function sanitizeSensitiveText(input: string, extraWords: string[] = [], 
   out = out.replace(/(?:\+\d{1,3}[\s-]?)?\b\d{3}[\s-]\d{3}[\s-]\d{3}\b/g, '[TEL]')
   // Długie alfanumeryczne/hex kody transakcji (12+ znaków, zawierające cyfry)
   out = out.replace(/\b(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{12,}\b/g, '[KOD]')
-  // Dodatkowe słowa użytkownika (np. imię/nazwisko/adres)
-  for (const rawWord of extraWords) {
-    const w = rawWord.trim()
-    if (w.length < 2) continue
-    const escaped = w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-    out = out.replace(new RegExp(escaped, 'gi'), '[***]')
-  }
   if (maskAmounts) {
     out = out.replace(/(?<!\d)-?\d{1,3}(?:[.\s]\d{3})*,\d{2}-?(?!\d)/g, '12,34')
     out = out.replace(/(?<!\d)-?\d+\.\d{2}(?!\d)/g, '12.34')
@@ -70,14 +103,14 @@ export function sanitizeSensitiveText(input: string, extraWords: string[] = [], 
 /** Generuje zanonimizowany wycinek PDF (.txt) lokalnie w przeglądarce — do dodania parsera nowego banku. */
 export async function exportAnonymizedSample(
   file: File,
-  extraWords: string[] = [],
+  customRules: MaskRule[] = [],
   maskAmounts = true,
   maxLines = 35,
 ): Promise<string> {
   const pages = await extractPages(file)
   const allLines = pages.flat().map((l) => l.text).filter(Boolean)
   const slice = allLines.slice(0, maxLines)
-  const sanitized = slice.map((l) => sanitizeSensitiveText(l, extraWords, maskAmounts))
+  const sanitized = slice.map((l) => sanitizeSensitiveText(l, customRules, maskAmounts))
   return [
     `# Anonymized PDF sample (${file.name})`,
     `# Pages: ${pages.length}, total lines: ${allLines.length}, shown: ${slice.length}`,
@@ -352,7 +385,12 @@ function parseTradeRepublic(pages: PdfLine[][]): ParsedTx[] {
   return out
 }
 
-function applyRuleToTx(raw: ParsedTx, rule: Rule | null, paidBy: 'me' | 'partner' = 'me'): Transaction {
+function applyRuleToTx(
+  raw: ParsedTx,
+  rule: Rule | null,
+  paidBy: 'me' | 'partner' = 'me',
+  maskRules: MaskRule[] = [],
+): Transaction {
   const now = Date.now()
   const isIgnore = rule?.action === 'ignore'
   const t = getTranslations()
@@ -361,7 +399,7 @@ function applyRuleToTx(raw: ParsedTx, rule: Rule | null, paidBy: 'me' | 'partner
     date: raw.date,
     amount: raw.amount,
     categoryId: rule && !isIgnore ? rule.categoryId : '',
-    note: sanitizeSensitiveText(raw.note),
+    note: sanitizeSensitiveText(raw.note, maskRules),
     kind: raw.kind,
     source: 'import',
     status: 'review',
@@ -369,7 +407,7 @@ function applyRuleToTx(raw: ParsedTx, rule: Rule | null, paidBy: 'me' | 'partner
     split: 'personal',
     account: raw.account,
     importKey: raw.importKey,
-    rawDescription: sanitizeSensitiveText(raw.rawDescription),
+    rawDescription: sanitizeSensitiveText(raw.rawDescription, maskRules),
     matchedRule: rule ? (isIgnore ? t.import.ruleIgnore(rule.pattern) : t.import.ruleMatch(rule.pattern)) : undefined,
     suggestedAction: isIgnore ? 'ignore' : 'ok',
     createdAt: now,
@@ -403,6 +441,7 @@ export async function importPdfFile(file: File, paidBy: 'me' | 'partner' = 'me')
 
   const existingKeys = new Set((await db.transactions.toArray()).map((t) => t.importKey).filter((k): k is string => !!k))
   const rules = await db.rules.toArray()
+  const activeMaskRules = getApplyMaskOnImport() ? getMaskRules() : []
 
   const toAdd: Transaction[] = []
   let duplicates = 0
@@ -413,7 +452,7 @@ export async function importPdfFile(file: File, paidBy: 'me' | 'partner' = 'me')
     }
     existingKeys.add(item.importKey)
     const rule = matchRule(`${item.note}\n${item.rawDescription}`, rules)
-    toAdd.push(applyRuleToTx(item, rule, paidBy))
+    toAdd.push(applyRuleToTx(item, rule, paidBy, activeMaskRules))
   }
 
   if (toAdd.length > 0) await db.transactions.bulkAdd(toAdd)
