@@ -35,6 +35,57 @@ export interface ImportSummary {
   duplicates: number
 }
 
+/** Automatyczne maskowanie danych wrażliwych (IBAN, karty, email, telefon, PESEL/NIP, długie kody). */
+export function sanitizeSensitiveText(input: string, extraWords: string[] = [], maskAmounts = false): string {
+  let out = input
+  // Email
+  out = out.replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, '[EMAIL]')
+  // IBAN (PL + 26 cyfr / inne kraje 2 litery + 14..30 znaków)
+  out = out.replace(/\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){3,7}(?:\s?[A-Z0-9]{1,4})?\b/g, '[IBAN]')
+  // Polski NRB (26 cyfr ze spacjami lub bez)
+  out = out.replace(/\b\d{2}\s?\d{4}\s?\d{4}\s?\d{4}\s?\d{4}\s?\d{4}\s?\d{4}\b/g, '[IBAN]')
+  // Numery kart (16 cyfr lub maskowane **** 1234)
+  out = out.replace(/\b\d{4}[\s-]?[\d*]{4}[\s-]?[\d*]{4}[\s-]?\d{4}\b/g, '[KARTA]')
+  out = out.replace(/\*{2,}\s?\d{4}\b/g, '[KARTA]')
+  // PESEL / NIP / REGON z etykietą
+  out = out.replace(/\b(PESEL|NIP|REGON)\s*[:#]?\s*[\d-]{9,13}\b/gi, '$1 [ID]')
+  // Telefony (np. +48 123 456 789, +380...)
+  out = out.replace(/(?:\+\d{1,3}[\s-]?)?\b\d{3}[\s-]\d{3}[\s-]\d{3}\b/g, '[TEL]')
+  // Długie alfanumeryczne/hex kody transakcji (12+ znaków, zawierające cyfry)
+  out = out.replace(/\b(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{12,}\b/g, '[KOD]')
+  // Dodatkowe słowa użytkownika (np. imię/nazwisko/adres)
+  for (const rawWord of extraWords) {
+    const w = rawWord.trim()
+    if (w.length < 2) continue
+    const escaped = w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    out = out.replace(new RegExp(escaped, 'gi'), '[***]')
+  }
+  if (maskAmounts) {
+    out = out.replace(/(?<!\d)-?\d{1,3}(?:[.\s]\d{3})*,\d{2}-?(?!\d)/g, '12,34')
+    out = out.replace(/(?<!\d)-?\d+\.\d{2}(?!\d)/g, '12.34')
+  }
+  return out.replace(/\s{2,}/g, ' ').trim()
+}
+
+/** Generuje zanonimizowany wycinek PDF (.txt) lokalnie w przeglądarce — do dodania parsera nowego banku. */
+export async function exportAnonymizedSample(
+  file: File,
+  extraWords: string[] = [],
+  maskAmounts = true,
+  maxLines = 35,
+): Promise<string> {
+  const pages = await extractPages(file)
+  const allLines = pages.flat().map((l) => l.text).filter(Boolean)
+  const slice = allLines.slice(0, maxLines)
+  const sanitized = slice.map((l) => sanitizeSensitiveText(l, extraWords, maskAmounts))
+  return [
+    `# Anonymized PDF sample (${file.name})`,
+    `# Pages: ${pages.length}, total lines: ${allLines.length}, shown: ${slice.length}`,
+    '',
+    ...sanitized,
+  ].join('\n')
+}
+
 async function extractPages(file: File): Promise<PdfLine[][]> {
   const buf = await file.arrayBuffer()
   const pdf = await pdfjsLib.getDocument({ data: buf }).promise
@@ -310,7 +361,7 @@ function applyRuleToTx(raw: ParsedTx, rule: Rule | null, paidBy: 'me' | 'partner
     date: raw.date,
     amount: raw.amount,
     categoryId: rule && !isIgnore ? rule.categoryId : '',
-    note: raw.note,
+    note: sanitizeSensitiveText(raw.note),
     kind: raw.kind,
     source: 'import',
     status: 'review',
@@ -318,7 +369,7 @@ function applyRuleToTx(raw: ParsedTx, rule: Rule | null, paidBy: 'me' | 'partner
     split: 'personal',
     account: raw.account,
     importKey: raw.importKey,
-    rawDescription: raw.rawDescription,
+    rawDescription: sanitizeSensitiveText(raw.rawDescription),
     matchedRule: rule ? (isIgnore ? t.import.ruleIgnore(rule.pattern) : t.import.ruleMatch(rule.pattern)) : undefined,
     suggestedAction: isIgnore ? 'ignore' : 'ok',
     createdAt: now,

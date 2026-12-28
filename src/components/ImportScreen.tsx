@@ -1,10 +1,11 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useMemo, useRef, useState } from 'react'
 import { db, type Rule, type Transaction } from '../db'
+import { deliverFile } from '../lib/backup'
 import { useCategories } from '../lib/categories'
 import { formatPLN, newId } from '../lib/format'
 import { useI18n } from '../lib/i18n'
-import { importPdfFile } from '../lib/importPdf'
+import { exportAnonymizedSample, importPdfFile } from '../lib/importPdf'
 import { matchRule, suggestPattern } from '../lib/rules'
 import { getSharedNames, sharedStrings, SPLIT_MODES, splitLabel, type Payer, type SplitMode } from '../lib/shared'
 import { useToast } from './Toast'
@@ -47,7 +48,12 @@ export function ImportScreen() {
   const [statementOwner, setStatementOwner] = useState<Payer>('me')
   const { path } = useCategories()
   const fileRef = useRef<HTMLInputElement>(null)
+  const sampleRef = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
+  const [sampleBusy, setSampleBusy] = useState(false)
+  const [showSample, setShowSample] = useState(false)
+  const [extraWords, setExtraWords] = useState('')
+  const [maskAmounts, setMaskAmounts] = useState(true)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [showRules, setShowRules] = useState(false)
   const [ruleDraft, setRuleDraft] = useState<{ txId: string; pattern: string; categoryId: string } | null>(null)
@@ -346,6 +352,100 @@ export function ImportScreen() {
                 </button>
               </div>
             ))}
+          </div>
+        )}
+      </section>
+
+      <section className="card">
+        <button className="day-header" onClick={() => setShowSample((s) => !s)} style={{ width: '100%' }}>
+          <span>
+            {lang === 'uk'
+              ? '📄 Зразок нового банку (.txt)'
+              : lang === 'pl'
+                ? '📄 Próbka nowego banku (.txt)'
+                : '📄 New bank sample (.txt)'}
+          </span>
+          <span className="muted">{showSample ? '▾' : '▸'}</span>
+        </button>
+        {showSample && (
+          <div className="stack" style={{ marginTop: 10, gap: 8 }}>
+            <p className="hint" style={{ margin: 0 }}>
+              {lang === 'uk'
+                ? 'Витягує перші 35 рядків PDF локально на пристрої та замінює IBAN, картки, email, телефони, PESEL/NIP і довгі коди. Перед відправкою переглянь файл (імена людей регулярки можуть не впізнати).'
+                : lang === 'pl'
+                  ? 'Wyciąga pierwsze 35 linii PDF lokalnie na urządzeniu i zamienia IBAN, karty, email, telefony, PESEL/NIP i długie kody. Przed wysłaniem sprawdź plik (imiona i nazwiska wpisz poniżej).'
+                  : 'Extracts the first 35 PDF lines locally and replaces IBAN, cards, email, phones, IDs, and long codes. Review the file before sharing.'}
+            </p>
+            <label className="field" style={{ marginBottom: 0 }}>
+              <span>
+                {lang === 'uk'
+                  ? 'Додаткові слова для заміни (через кому)'
+                  : lang === 'pl'
+                    ? 'Dodatkowe słowa do zamiany (po przecinku)'
+                    : 'Extra words to mask (comma-separated)'}
+              </span>
+              <input
+                value={extraWords}
+                onChange={(e) => setExtraWords(e.target.value)}
+                placeholder={lang === 'uk' ? 'Ім’я, прізвище, адреса' : lang === 'pl' ? 'Imię, nazwisko, adres' : 'Name, surname, address'}
+              />
+            </label>
+            <label className="row gap center-v">
+              <input
+                type="checkbox"
+                checked={maskAmounts}
+                onChange={(e) => setMaskAmounts(e.target.checked)}
+                style={{ width: 'auto' }}
+              />
+              <span>
+                {lang === 'uk' ? 'Замінити суми на 12,34' : lang === 'pl' ? 'Zamień kwoty na 12,34' : 'Replace amounts with 12.34'}
+              </span>
+            </label>
+            <input
+              ref={sampleRef}
+              type="file"
+              accept="application/pdf,.pdf"
+              style={{ display: 'none' }}
+              onChange={async (e) => {
+                const file = e.target.files?.[0]
+                e.target.value = ''
+                if (!file) return
+                setSampleBusy(true)
+                try {
+                  const words = extraWords
+                    .split(',')
+                    .map((w) => w.trim())
+                    .filter(Boolean)
+                  const txt = await exportAnonymizedSample(file, words, maskAmounts)
+                  const out = new File([txt], `sample-${file.name.replace(/\.pdf$/i, '')}.txt`, {
+                    type: 'text/plain;charset=utf-8',
+                  })
+                  const ok = await deliverFile(out)
+                  if (ok) {
+                    toast(
+                      lang === 'uk'
+                        ? 'Анонімізований зразок готовий'
+                        : lang === 'pl'
+                          ? 'Zanonimizowana próbka gotowa'
+                          : 'Anonymized sample ready',
+                    )
+                  }
+                } catch (err) {
+                  toast((err as Error).message)
+                } finally {
+                  setSampleBusy(false)
+                }
+              }}
+            />
+            <button type="button" className="btn" disabled={sampleBusy} onClick={() => sampleRef.current?.click()}>
+              {sampleBusy
+                ? '…'
+                : lang === 'uk'
+                  ? '📄 Експортувати анонімізований зразок (.txt)'
+                  : lang === 'pl'
+                    ? '📄 Eksportuj zanonimizowaną próbkę (.txt)'
+                    : '📄 Export anonymized sample (.txt)'}
+            </button>
           </div>
         )}
       </section>
