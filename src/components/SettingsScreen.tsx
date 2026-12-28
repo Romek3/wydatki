@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useRef, useState } from 'react'
-import { CURRENCIES, db, getMeta, type Account, type Category, type Currency, type Kind } from '../db'
+import { CURRENCIES, db, ensureDefaults, getMeta, type Account, type Category, type Currency, type Kind } from '../db'
 import { useAccounts } from '../lib/accounts'
 import { exportBackup, exportCSV, readBackup, restoreBackup } from '../lib/backup'
 import { useCategories } from '../lib/categories'
@@ -309,7 +309,7 @@ export function SettingsScreen() {
   const { active: activeAccounts } = useAccounts()
   const fileRef = useRef<HTMLInputElement>(null)
   const moneyOkRef = useRef<HTMLInputElement>(null)
-  const [section, setSection] = useState<'menu' | 'categories' | 'accounts' | 'recurring' | 'import' | 'data'>('menu')
+  const [section, setSection] = useState<'menu' | 'categories' | 'accounts' | 'recurring' | 'import' | 'data' | 'advanced'>('menu')
   const [theme, setTheme] = useState<ThemeMode>(getThemeMode)
   const [persisted, setPersisted] = useState<boolean | null>(null)
   const [checkingUpdate, setCheckingUpdate] = useState(false)
@@ -421,7 +421,59 @@ export function SettingsScreen() {
     </section>
   )
 
-  if (section === 'categories' || section === 'accounts' || section === 'recurring' || section === 'import' || section === 'data') {
+  const wipeAllData = async () => {
+    const msg =
+      lang === 'uk'
+        ? 'Ви впевнені, що хочете стерти ВСІ локальні дані (транзакції, бюджети, рахунки, категорії, правила, автоплатежі)? Цю дію неможливо скасувати.'
+        : lang === 'pl'
+          ? 'Czy na pewno chcesz usunąć WSZYSTKIE lokalne dane (transakcje, budżety, konta, kategorie, reguły, płatności cykliczne)? Tej operacji nie można cofnąć.'
+          : 'Are you sure you want to delete ALL local data (transactions, budgets, accounts, categories, rules, recurring payments)? This cannot be undone.'
+    if (!window.confirm(msg)) return
+    await db.transaction(
+      'rw',
+      [db.categories, db.transactions, db.budgets, db.rules, db.accounts, db.recurring, db.outbox, db.meta],
+      async () => {
+        await Promise.all([
+          db.categories.clear(),
+          db.transactions.clear(),
+          db.budgets.clear(),
+          db.rules.clear(),
+          db.accounts.clear(),
+          db.recurring.clear(),
+          db.outbox.clear(),
+          db.meta.clear(),
+        ])
+      },
+    )
+    localStorage.removeItem('wydatki-shared-adjust')
+    await ensureDefaults()
+    toast(lang === 'uk' ? 'Усі локальні дані стерто' : lang === 'pl' ? 'Wszystkie lokalne dane zostały usunięte' : 'All local data cleared')
+  }
+
+  const advancedCard = (
+    <section className="card">
+      <h3>{lang === 'uk' ? '⚙️ Додаткові (Zaawansowane)' : lang === 'pl' ? '⚙️ Zaawansowane' : '⚙️ Advanced'}</h3>
+      <button className="btn danger" onClick={wipeAllData}>
+        {lang === 'uk' ? '🗑️ Стерти всі дані' : lang === 'pl' ? '🗑️ Wyczyść wszystkie dane' : '🗑️ Delete all data'}
+      </button>
+      <p className="hint" style={{ marginTop: 8 }}>
+        {lang === 'uk'
+          ? 'Очищає локальну базу на цьому пристрої та відновлює стандартні категорії, рахунки й правила. Якщо увімкнена синхронізація Supabase, хмарні копії потрібно очищати окремо.'
+          : lang === 'pl'
+            ? 'Czyści lokalną bazę na tym urządzeniu i przywraca domyślne kategorie, konta i reguły. Jeśli masz włączoną synchronizację Supabase, dane w chmurze usuń osobno.'
+            : 'Clears the local database on this device and restores default categories, accounts, and rules. If Supabase sync is enabled, cloud data must be cleared separately.'}
+      </p>
+    </section>
+  )
+
+  if (
+    section === 'categories' ||
+    section === 'accounts' ||
+    section === 'recurring' ||
+    section === 'import' ||
+    section === 'data' ||
+    section === 'advanced'
+  ) {
     return (
       <div className="screen">
         <div className="sub-header">
@@ -437,8 +489,10 @@ export function SettingsScreen() {
           <RecurringManager />
         ) : section === 'import' ? (
           <ImportScreen />
-        ) : (
+        ) : section === 'data' ? (
           backupCard
+        ) : (
+          advancedCard
         )}
       </div>
     )
@@ -482,6 +536,14 @@ export function SettingsScreen() {
         <button className="menu-item" onClick={() => setSection('data')}>
           <span className="menu-item-title">
             {lang === 'uk' ? '📦 Експорт та імпорт' : lang === 'pl' ? '📦 Eksport i import' : '📦 Export & import'}
+          </span>
+          <span className="menu-item-right">
+            <span className="menu-chev">›</span>
+          </span>
+        </button>
+        <button className="menu-item" onClick={() => setSection('advanced')}>
+          <span className="menu-item-title">
+            {lang === 'uk' ? '⚙️ Додаткові' : lang === 'pl' ? '⚙️ Zaawansowane' : '⚙️ Advanced'}
           </span>
           <span className="menu-item-right">
             <span className="menu-chev">›</span>
