@@ -178,25 +178,34 @@ function CategoryManager() {
 
 type AccDraft = Omit<Account, 'id' | 'order'> & { id?: string; order?: number }
 
-function AccountEditor({ draft, onClose }: { draft: AccDraft; onClose: () => void }) {
+function AccountEditor({
+  draft,
+  currentBalance,
+  onClose,
+}: {
+  draft: AccDraft
+  currentBalance: number
+  onClose: () => void
+}) {
   const toast = useToast()
   const { t } = useI18n()
   const { list } = useAccounts()
   const [d, setD] = useState<AccDraft>(draft)
-  const [balStr, setBalStr] = useState(formatPlain(draft.initialBalance).replace(/,00$/, ''))
+  const [balStr, setBalStr] = useState(formatPlain(currentBalance).replace(/,00$/, ''))
   const isNew = !draft.id
 
   const save = async () => {
     const name = d.name.trim()
     if (!name) return
-    const bal = balStr.trim() === '' ? 0 : parseSignedAmount(balStr)
-    if (bal === null) return
+    const targetBal = balStr.trim() === '' ? 0 : parseSignedAmount(balStr)
+    if (targetBal === null) return
+    const nextInitialBalance = isNew ? targetBal : draft.initialBalance + (targetBal - currentBalance)
     await db.accounts.put({
       ...d,
       id: d.id ?? newId(),
       name,
       icon: d.icon.trim() || '💳',
-      initialBalance: bal,
+      initialBalance: nextInitialBalance,
       order: d.order ?? list.length,
     })
     toast(isNew ? t.accounts.added : t.accounts.saved)
@@ -232,7 +241,7 @@ function AccountEditor({ draft, onClose }: { draft: AccDraft; onClose: () => voi
           </select>
         </label>
         <label className="field grow">
-          <span>{t.accounts.initialBalance}</span>
+          <span>{t.accounts.balance}</span>
           <input inputMode="decimal" value={balStr} onChange={(e) => setBalStr(e.target.value)} />
         </label>
       </div>
@@ -282,7 +291,13 @@ function AccountsManager() {
       <button className="btn" onClick={() => setEditing({ name: '', currency: 'PLN', icon: '💳', color: COLORS[7], initialBalance: 0 })}>
         {t.accounts.newAccount}
       </button>
-      {editing && <AccountEditor draft={editing} onClose={() => setEditing(null)} />}
+      {editing && (
+        <AccountEditor
+          draft={editing}
+          currentBalance={editing.id ? (balances.get(editing.id) ?? editing.initialBalance) : 0}
+          onClose={() => setEditing(null)}
+        />
+      )}
     </section>
   )
 }
