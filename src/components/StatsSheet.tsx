@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useMemo, useState } from 'react'
 import { db, type Currency } from '../db'
 import { useCategories } from '../lib/categories'
-import { addMonths, formatMoney, formatMonthName, monthRange } from '../lib/format'
+import { addMonths, formatDay, formatMoney, formatMonthName, monthRange } from '../lib/format'
 import { useI18n } from '../lib/i18n'
 import { CatIcon, Sheet } from './ui'
 
@@ -25,10 +25,18 @@ export function StatsSheet({ baseMonth, onClose }: { baseMonth: string; onClose:
 
   const [from] = monthRange(months[0])
   const [, to] = monthRange(months[months.length - 1])
+  const prevStartMonth = addMonths(months[0], -period)
+  const prevEndMonth = addMonths(months[0], -1)
+  const [prevFrom] = monthRange(prevStartMonth)
+  const [, prevTo] = monthRange(prevEndMonth)
 
   const txs = useLiveQuery(
     () => db.transactions.where('date').between(from, to, true, true).filter((t) => t.status === 'ok' && t.kind === 'expense').toArray(),
     [from, to],
+  )
+  const prevTxs = useLiveQuery(
+    () => db.transactions.where('date').between(prevFrom, prevTo, true, true).filter((t) => t.status === 'ok' && t.kind === 'expense').toArray(),
+    [prevFrom, prevTo],
   )
 
   const currencies = useMemo(() => {
@@ -39,15 +47,19 @@ export function StatsSheet({ baseMonth, onClose }: { baseMonth: string; onClose:
 
   const activeCurrency = currencies.includes(currency) ? currency : currencies[0]
 
-  const { slices, total, monthlyTotals, maxMonthly } = useMemo(() => {
+  const { slices, total, prevTotal, monthlyTotals, maxMonthly, topExpenses } = useMemo(() => {
     const byCat = new Map<string, number>()
+    const prevByCat = new Map<string, number>()
     const byMonth = new Map<string, number>()
     for (const m of months) byMonth.set(m, 0)
     let sum = 0
+    let prevSum = 0
+    const curTxs = []
 
     for (const tx of txs ?? []) {
       const cur = tx.currency ?? 'PLN'
       if (cur !== activeCurrency) continue
+      curTxs.push(tx)
       const cat = byId.get(tx.categoryId)
       const rootId = cat?.parentId ?? cat?.id ?? '__other__'
       byCat.set(rootId, (byCat.get(rootId) ?? 0) + tx.amount)
@@ -56,15 +68,29 @@ export function StatsSheet({ baseMonth, onClose }: { baseMonth: string; onClose:
       sum += tx.amount
     }
 
+    for (const tx of prevTxs ?? []) {
+      const cur = tx.currency ?? 'PLN'
+      if (cur !== activeCurrency) continue
+      const cat = byId.get(tx.categoryId)
+      const rootId = cat?.parentId ?? cat?.id ?? '__other__'
+      prevByCat.set(rootId, (prevByCat.get(rootId) ?? 0) + tx.amount)
+      prevSum += tx.amount
+    }
+
     const list = [...byCat.entries()]
       .map(([id, amount]) => {
         const cat = byId.get(id)
+        const prevAmt = prevByCat.get(id) ?? 0
+        const delta = prevAmt > 0 ? amount - prevAmt : undefined
+        const deltaPct = prevAmt > 0 ? ((amount - prevAmt) / prevAmt) * 100 : undefined
         return {
           id,
           name: cat?.name ?? (lang === 'uk' ? 'Інше' : lang === 'pl' ? 'Inne' : 'Other'),
           icon: cat?.icon ?? '⭐',
           color: cat?.color ?? '#8a8a8e',
           amount,
+          delta,
+          deltaPct,
           pct: sum > 0 ? (amount / sum) * 100 : 0,
         }
       })
@@ -72,9 +98,10 @@ export function StatsSheet({ baseMonth, onClose }: { baseMonth: string; onClose:
 
     const mTotals = months.map((m) => ({ month: m, amount: byMonth.get(m) ?? 0 }))
     const maxM = Math.max(1, ...mTotals.map((x) => x.amount))
+    const top = [...curTxs].sort((a, b) => b.amount - a.amount).slice(0, 5)
 
-    return { slices: list, total: sum, monthlyTotals: mTotals, maxMonthly: maxM }
-  }, [txs, activeCurrency, byId, months, lang])
+    return { slices: list, total: sum, prevTotal: prevSum, monthlyTotals: mTotals, maxMonthly: maxM, topExpenses: top }
+  }, [txs, prevTxs, activeCurrency, byId, months, lang])
 
   // SVG Donut math
   const size = 180
@@ -94,6 +121,8 @@ export function StatsSheet({ baseMonth, onClose }: { baseMonth: string; onClose:
     title: lang === 'uk' ? '📊 Статистика витрат' : lang === 'pl' ? '📊 Statystyki wydatków' : '📊 Expense stats',
     empty: lang === 'uk' ? 'Немає витрат за цей період.' : lang === 'pl' ? 'Brak wydatków w tym okresie.' : 'No expenses for this period.',
     trend: lang === 'uk' ? 'По місяцях' : lang === 'pl' ? 'Według miesięcy' : 'By month',
+    top5: lang === 'uk' ? 'Топ-5 витрат' : lang === 'pl' ? 'Top 5 wydatków' : 'Top 5 expenses',
+    vsPrev: lang === 'uk' ? 'до попереднього періоду' : lang === 'pl' ? 'vs poprzedni okres' : 'vs previous period',
     periodLabel: (p: Period) =>
       p === 12
         ? lang === 'uk'
@@ -103,6 +132,9 @@ export function StatsSheet({ baseMonth, onClose }: { baseMonth: string; onClose:
             : '1 yr'
         : `${p} ${lang === 'uk' ? 'міс' : lang === 'pl' ? 'mies.' : 'mo'}`,
   }
+
+  const totalDelta = prevTotal > 0 ? total - prevTotal : undefined
+  const totalDeltaPct = prevTotal > 0 ? ((total - prevTotal) / prevTotal) * 100 : undefined
 
   return (
     <Sheet title={labels.title} onClose={onClose}>
@@ -152,6 +184,17 @@ export function StatsSheet({ baseMonth, onClose }: { baseMonth: string; onClose:
             </div>
           </div>
 
+          {totalDelta !== undefined && totalDeltaPct !== undefined && (
+            <div className="hint" style={{ textAlign: 'center', marginTop: -4, marginBottom: 10 }}>
+              <span className={totalDelta > 0 ? 'expense' : totalDelta < 0 ? 'income' : 'muted'}>
+                {totalDelta > 0 ? '+' : '−'}
+                {formatMoney(Math.abs(totalDelta), activeCurrency)} ({totalDelta > 0 ? '+' : ''}
+                {totalDeltaPct.toFixed(0)}%)
+              </span>{' '}
+              {labels.vsPrev}
+            </div>
+          )}
+
           <div className="stats-list">
             {slices.map((s) => (
               <div key={s.id} className="stats-item">
@@ -161,6 +204,12 @@ export function StatsSheet({ baseMonth, onClose }: { baseMonth: string; onClose:
                     <span className="stats-item-name">{s.name}</span>
                     <span className="stats-item-amt">
                       {formatMoney(s.amount, activeCurrency)} <span className="muted">({s.pct.toFixed(0)}%)</span>
+                      {s.delta !== undefined && s.deltaPct !== undefined && s.delta !== 0 && (
+                        <span className={s.delta > 0 ? 'expense' : 'income'} style={{ marginLeft: 6, fontSize: 12 }}>
+                          {s.delta > 0 ? '+' : ''}
+                          {s.deltaPct.toFixed(0)}%
+                        </span>
+                      )}
                     </span>
                   </div>
                   <div className="progress">
@@ -170,6 +219,29 @@ export function StatsSheet({ baseMonth, onClose }: { baseMonth: string; onClose:
               </div>
             ))}
           </div>
+
+          {topExpenses.length > 0 && (
+            <div className="stats-trend" style={{ marginTop: 14 }}>
+              <h4>{labels.top5}</h4>
+              {topExpenses.map((tx) => {
+                const cat = byId.get(tx.categoryId)
+                return (
+                  <div key={tx.id} className="row gap center-v" style={{ padding: '6px 0' }}>
+                    <CatIcon cat={{ icon: cat?.icon ?? '⭐', color: cat?.color ?? '#8a8a8e' }} size={26} />
+                    <div className="grow" style={{ minWidth: 0 }}>
+                      <div style={{ fontSize: 14, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        {tx.note || cat?.name || '—'}
+                      </div>
+                      <div className="muted" style={{ fontSize: 12 }}>
+                        {formatDay(tx.date, lang)}
+                      </div>
+                    </div>
+                    <strong className="expense">−{formatMoney(tx.amount, activeCurrency)}</strong>
+                  </div>
+                )
+              })}
+            </div>
+          )}
 
           {period > 1 && (
             <div className="stats-trend">

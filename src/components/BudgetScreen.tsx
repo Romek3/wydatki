@@ -3,8 +3,9 @@ import { useMemo, useState } from 'react'
 import { db, getMeta, type Category, type Currency, type Kind, type Transaction } from '../db'
 import { exportBackup } from '../lib/backup'
 import { useCategories } from '../lib/categories'
-import { addMonths, currentMonth, formatMoney, formatMonth, formatMonthName, formatPLN, formatPlain, monthRange, parseAmount } from '../lib/format'
+import { addMonths, currentMonth, formatMoney, formatMonth, formatMonthName, formatPLN, formatPlain, monthRange, parseAmount, todayISO } from '../lib/format'
 import { useI18n } from '../lib/i18n'
+import { advanceDate } from '../lib/recurring'
 import { StatsSheet } from './StatsSheet'
 import { useToast } from './Toast'
 import { TransactionEditor } from './TransactionEditor'
@@ -102,6 +103,7 @@ export function BudgetScreen() {
     return db.transactions.where('date').between(from, to, true, true).filter((t) => t.status === 'ok').toArray()
   }, [month])
   const monthBudgets = useLiveQuery(() => db.budgets.where('month').equals(month).toArray(), [month])
+  const activeRecurring = useLiveQuery(() => db.recurring.filter((r) => r.active).toArray(), [])
   const budgetCount = monthBudgets?.length ?? 0
   const prevMonth = addMonths(month, -1)
   const prevBudgetCount = useLiveQuery(() => db.budgets.where('month').equals(prevMonth).count(), [prevMonth]) ?? 0
@@ -154,6 +156,32 @@ export function BudgetScreen() {
       otherCurrencies: { exp: [...otherExp.entries()], inc: [...otherInc.entries()] },
     }
   }, [txs, monthBudgets, tree])
+
+  const upcomingRecurring = useMemo(() => {
+    const [, to] = monthRange(month)
+    const today = todayISO()
+    let exp = 0
+    let inc = 0
+    if (to < today) return { exp, inc, count: 0 }
+    let count = 0
+    const [from] = monthRange(month)
+    const startBound = from > today ? from : today
+    for (const r of activeRecurring ?? []) {
+      if (r.currency !== 'PLN') continue
+      let next = r.nextDate
+      let safety = 0
+      while (next <= to && safety < 60) {
+        if (next >= startBound && next > today) {
+          if (r.kind === 'expense') exp += r.amount
+          else inc += r.amount
+          count++
+        }
+        next = advanceDate(next, r.frequency, r.intervalDays)
+        safety++
+      }
+    }
+    return { exp, inc, count }
+  }, [activeRecurring, month])
 
   const toggle = (id: string) =>
     setExpanded((prev) => {
@@ -312,6 +340,46 @@ export function BudgetScreen() {
           <span className={`value ${balance >= 0 ? 'income' : 'expense'}`}>{formatPLN(balance)}</span>
         </div>
       </div>
+
+      {(expense.plan > 0 || upcomingRecurring.count > 0) && month >= currentMonth() && (() => {
+        const freeAmount =
+          expense.plan > 0
+            ? expense.plan - expense.spent - upcomingRecurring.exp
+            : balance + upcomingRecurring.inc - upcomingRecurring.exp
+        const title =
+          expense.plan > 0
+            ? lang === 'uk'
+              ? 'Вільно до кінця місяця (за планом)'
+              : lang === 'pl'
+                ? 'Wolne do końca miesiąca (wg planu)'
+                : 'Left until end of month (plan)'
+            : lang === 'uk'
+              ? 'Прогноз залишку (з автоплатежами)'
+              : lang === 'pl'
+                ? 'Prognoza salda (z cyklicznymi)'
+                : 'Projected balance (with recurring)'
+        const recHint =
+          lang === 'uk'
+            ? `Очікувані автоплатежі до кінця місяця: −${formatPLN(upcomingRecurring.exp)}`
+            : lang === 'pl'
+              ? `Zaplanowane płatności cykliczne: −${formatPLN(upcomingRecurring.exp)}`
+              : `Upcoming recurring expenses: −${formatPLN(upcomingRecurring.exp)}`
+        return (
+          <section className="card" style={{ padding: '12px 14px' }}>
+            <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+              <span className="muted" style={{ fontSize: 13 }}>
+                {title}
+              </span>
+              <strong className={freeAmount >= 0 ? 'income' : 'expense'}>{formatPLN(freeAmount)}</strong>
+            </div>
+            {upcomingRecurring.exp > 0 && (
+              <div className="hint" style={{ marginTop: 4 }}>
+                {recHint}
+              </div>
+            )}
+          </section>
+        )
+      })()}
 
       {(otherCurrencies.exp.length > 0 || otherCurrencies.inc.length > 0) && (
         <div className="hint multi-totals">

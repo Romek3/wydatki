@@ -662,6 +662,28 @@ export function SettingsScreen() {
     </section>
   )
 
+  const backSwipe = useRef<{ x: number; y: number } | null>(null)
+  const onSubTouchStart = (e: React.TouchEvent) => {
+    const pt = e.touches[0]
+    if (!pt || pt.clientX > 40) {
+      backSwipe.current = null
+      return
+    }
+    backSwipe.current = { x: pt.clientX, y: pt.clientY }
+  }
+  const onSubTouchEnd = (e: React.TouchEvent) => {
+    const start = backSwipe.current
+    backSwipe.current = null
+    if (!start) return
+    const pt = e.changedTouches[0]
+    if (!pt) return
+    const dx = pt.clientX - start.x
+    const dy = Math.abs(pt.clientY - start.y)
+    if (dx >= 65 && dx > dy * 1.4) {
+      setSection('menu')
+    }
+  }
+
   if (
     section === 'categories' ||
     section === 'accounts' ||
@@ -671,7 +693,7 @@ export function SettingsScreen() {
     section === 'advanced'
   ) {
     return (
-      <div className="screen">
+      <div className="screen" onTouchStart={onSubTouchStart} onTouchEnd={onSubTouchEnd}>
         <div className="sub-header">
           <button className="back-btn" onClick={() => setSection('menu')}>
             ‹ {t.tabs.settings}

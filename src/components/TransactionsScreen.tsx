@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useMemo, useState } from 'react'
-import { db, type Currency, type Transaction } from '../db'
+import { db, type Currency, type Kind, type Transaction } from '../db'
 import { useAccounts } from '../lib/accounts'
 import { useCategories } from '../lib/categories'
 import { currentMonth, formatDay, formatMoney, monthRange } from '../lib/format'
@@ -14,20 +14,62 @@ import { MonthSwitcher } from './ui'
 export function TransactionsScreen() {
   const toast = useToast()
   const { lang, t } = useI18n()
-  const { path } = useCategories()
-  const { byId: accById } = useAccounts()
+  const { path, byId: catById, list: catList } = useCategories()
+  const { byId: accById, list: accList } = useAccounts()
   const [month, setMonth] = useState(currentMonth())
   const [query, setQuery] = useState('')
+  const [showFilters, setShowFilters] = useState(false)
+  const [kindFilter, setKindFilter] = useState<'all' | Kind>('all')
+  const [accFilter, setAccFilter] = useState('all')
+  const [catFilter, setCatFilter] = useState('all')
+  const [curFilter, setCurFilter] = useState<'all' | Currency>('all')
+  const [splitFilter, setSplitFilter] = useState<'all' | 'shared' | 'half' | 'full' | 'personal'>('all')
   const [editing, setEditing] = useState<Transaction | null>(null)
+
+  const activeFilterCount =
+    (kindFilter !== 'all' ? 1 : 0) +
+    (accFilter !== 'all' ? 1 : 0) +
+    (catFilter !== 'all' ? 1 : 0) +
+    (curFilter !== 'all' ? 1 : 0) +
+    (splitFilter !== 'all' ? 1 : 0)
+
+  const resetFilters = () => {
+    setKindFilter('all')
+    setAccFilter('all')
+    setCatFilter('all')
+    setCurFilter('all')
+    setSplitFilter('all')
+  }
 
   const txs = useLiveQuery(() => {
     const [from, to] = monthRange(month)
     return db.transactions.where('date').between(from, to, true, true).filter((t) => t.status === 'ok').toArray()
   }, [month])
 
+  const monthCurrencies = useMemo(() => {
+    const set = new Set<Currency>()
+    for (const tx of txs ?? []) set.add(tx.currency ?? 'PLN')
+    return [...set]
+  }, [txs])
+
+  const mainCategories = useMemo(() => catList.filter((c) => !c.parentId), [catList])
+
   const { days, expByCur, incByCur, count } = useMemo(() => {
     const q = query.trim().toLowerCase()
     const filtered = (txs ?? []).filter((t) => {
+      if (kindFilter !== 'all' && t.kind !== kindFilter) return false
+      if (accFilter !== 'all' && t.accountId !== accFilter && t.toAccountId !== accFilter) return false
+      if (catFilter !== 'all') {
+        const cat = catById.get(t.categoryId)
+        const rootId = cat?.parentId ?? cat?.id
+        if (rootId !== catFilter) return false
+      }
+      if (curFilter !== 'all' && (t.currency ?? 'PLN') !== curFilter) return false
+      if (splitFilter === 'shared' && t.split !== 'half' && t.split !== 'full') return false
+      if (splitFilter === 'half' && t.split !== 'half') return false
+      if (splitFilter === 'full' && t.split !== 'full') return false
+      if (splitFilter === 'personal' && (t.split === 'half' || t.split === 'full')) return false
+
       if (!q) return true
       const accName = (t.accountId ? accById.get(t.accountId)?.name : t.account) ?? ''
       const cur = (t.currency ?? 'PLN').toLowerCase()
@@ -57,12 +99,143 @@ export function TransactionsScreen() {
       incByCur: [...incMap.entries()],
       count: filtered.length,
     }
-  }, [txs, query, path, accById])
+  }, [txs, query, kindFilter, accFilter, catFilter, curFilter, splitFilter, catById, path, accById])
+
+  const fl =
+    lang === 'uk'
+      ? {
+          btn: 'Фільтри',
+          reset: 'Скинути',
+          all: 'Усі',
+          type: 'Тип',
+          account: 'Рахунок',
+          category: 'Категорія',
+          currency: 'Валюта',
+          shared: 'Спільні',
+          sharedOnly: '50/50 + 100%',
+          personal: 'Особисті',
+          transfer: 'Перекази',
+        }
+      : lang === 'pl'
+        ? {
+            btn: 'Filtry',
+            reset: 'Resetuj',
+            all: 'Wszystkie',
+            type: 'Typ',
+            account: 'Konto',
+            category: 'Kategoria',
+            currency: 'Waluta',
+            shared: 'Wspólne',
+            sharedOnly: '50/50 + 100%',
+            personal: 'Osobiste',
+            transfer: 'Transfery',
+          }
+        : {
+            btn: 'Filters',
+            reset: 'Reset',
+            all: 'All',
+            type: 'Type',
+            account: 'Account',
+            category: 'Category',
+            currency: 'Currency',
+            shared: 'Shared',
+            sharedOnly: '50/50 + 100%',
+            personal: 'Personal',
+            transfer: 'Transfers',
+          }
 
   return (
     <div className="screen">
       <MonthSwitcher month={month} onChange={setMonth} />
-      <input className="search" type="search" placeholder={t.tx.searchPlaceholder} value={query} onChange={(e) => setQuery(e.target.value)} />
+      <div className="row gap center-v" style={{ marginBottom: 8 }}>
+        <input
+          className="search grow"
+          style={{ marginBottom: 0 }}
+          type="search"
+          placeholder={t.tx.searchPlaceholder}
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        <button
+          type="button"
+          className={`btn small ${showFilters || activeFilterCount > 0 ? 'primary' : ''}`}
+          onClick={() => setShowFilters((v) => !v)}
+        >
+          {fl.btn}
+          {activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
+        </button>
+      </div>
+
+      {showFilters && (
+        <section className="card" style={{ padding: '12px 14px', marginBottom: 10 }}>
+          <div className="row gap" style={{ marginBottom: 8 }}>
+            <label className="field grow" style={{ marginBottom: 0 }}>
+              <span>{fl.type}</span>
+              <select value={kindFilter} onChange={(e) => setKindFilter(e.target.value as 'all' | Kind)}>
+                <option value="all">{fl.all}</option>
+                <option value="expense">{t.common.expenses}</option>
+                <option value="income">{t.common.incomes}</option>
+                <option value="transfer">{fl.transfer}</option>
+              </select>
+            </label>
+            <label className="field grow" style={{ marginBottom: 0 }}>
+              <span>{fl.account}</span>
+              <select value={accFilter} onChange={(e) => setAccFilter(e.target.value)}>
+                <option value="all">{fl.all}</option>
+                {accList.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <div className="row gap" style={{ marginBottom: activeFilterCount > 0 ? 10 : 0 }}>
+            <label className="field grow" style={{ marginBottom: 0 }}>
+              <span>{fl.category}</span>
+              <select value={catFilter} onChange={(e) => setCatFilter(e.target.value)}>
+                <option value="all">{fl.all}</option>
+                {mainCategories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.icon} {c.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field grow" style={{ marginBottom: 0 }}>
+              <span>{fl.shared}</span>
+              <select
+                value={splitFilter}
+                onChange={(e) => setSplitFilter(e.target.value as 'all' | 'shared' | 'half' | 'full' | 'personal')}
+              >
+                <option value="all">{fl.all}</option>
+                <option value="shared">{fl.sharedOnly}</option>
+                <option value="half">50/50</option>
+                <option value="full">100%</option>
+                <option value="personal">{fl.personal}</option>
+              </select>
+            </label>
+            {monthCurrencies.length > 1 && (
+              <label className="field" style={{ marginBottom: 0, width: 90 }}>
+                <span>{fl.currency}</span>
+                <select value={curFilter} onChange={(e) => setCurFilter(e.target.value as 'all' | Currency)}>
+                  <option value="all">{fl.all}</option>
+                  {monthCurrencies.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </div>
+          {activeFilterCount > 0 && (
+            <button type="button" className="btn small" onClick={resetFilters}>
+              {fl.reset}
+            </button>
+          )}
+        </section>
+      )}
       <div className="totals-row">
         <span>{t.tx.count(count)}</span>
         <span className="multi-totals">
