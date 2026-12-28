@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { db, type Category, type Currency, type Kind, type Transaction } from '../db'
 import { useAccounts } from '../lib/accounts'
 import { useCategories, type CategoryNode } from '../lib/categories'
@@ -13,7 +13,7 @@ import { CatIcon, Sheet } from './ui'
 export function AddScreen() {
   const toast = useToast()
   const { t } = useI18n()
-  const { tree, path } = useCategories()
+  const { tree, path, byId: catById } = useCategories()
   const { active: accounts, byId: accById, balances, defaultAccount } = useAccounts()
   const [kind, setKind] = useState<Kind>('expense')
   const [amountStr, setAmountStr] = useState('')
@@ -44,7 +44,33 @@ export function AddScreen() {
     () => db.transactions.where('date').equals(today).filter((t) => t.status === 'ok' && t.kind === 'expense').toArray(),
     [today],
   ) ?? []
+  const allOkForKind = useLiveQuery(
+    () => db.transactions.filter((t) => t.status === 'ok' && t.kind === kind).toArray(),
+    [kind],
+  )
   const isToday = date === today
+
+  const suggestedCats = useMemo(() => {
+    if (kind === 'transfer' || !allOkForKind || allOkForKind.length === 0) return []
+    const now = Date.now()
+    const stats = new Map<string, { score: number; lastAt: number }>()
+    for (const tx of allOkForKind) {
+      if (!tx.categoryId || !catById.has(tx.categoryId)) continue
+      const ageDays = Math.max(0, (now - tx.createdAt) / 86_400_000)
+      const weight = ageDays <= 14 ? 2 : ageDays <= 60 ? 1.2 : 0.6
+      const prev = stats.get(tx.categoryId)
+      if (prev) {
+        prev.score += weight
+        if (tx.createdAt > prev.lastAt) prev.lastAt = tx.createdAt
+      } else {
+        stats.set(tx.categoryId, { score: weight, lastAt: tx.createdAt })
+      }
+    }
+    return [...stats.entries()]
+      .sort((a, b) => b[1].score - a[1].score || b[1].lastAt - a[1].lastAt)
+      .slice(0, 4)
+      .map(([id]) => catById.get(id)!)
+  }, [allOkForKind, kind, catById])
 
   const spentTodayByCur = new Map<Currency, number>()
   for (const tx of todayExpenses) {
@@ -304,17 +330,35 @@ export function AddScreen() {
           </button>
         </section>
       ) : (
-        <div className="cat-grid">
-          {tree(kind).map((node) => (
-            <button key={node.id} className="cat-tile" onClick={() => onTile(node)}>
-              <span className="cat-tile-icon">
-                <CatIcon cat={node} size={52} />
-                {node.children.length > 0 && <span className="folder-badge">{node.children.length}</span>}
-              </span>
-              <span className="cat-name">{node.name}</span>
-            </button>
-          ))}
-        </div>
+        <>
+          {suggestedCats.length > 0 && (
+            <div className="row gap" style={{ overflowX: 'auto', paddingBottom: 2, marginBottom: 8 }}>
+              {suggestedCats.map((cat) => (
+                <button
+                  key={cat.id}
+                  type="button"
+                  className="chip"
+                  style={{ flexShrink: 0, display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                  onClick={() => save(cat)}
+                >
+                  <span>{cat.icon}</span>
+                  <span>{cat.name}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="cat-grid">
+            {tree(kind).map((node) => (
+              <button key={node.id} className="cat-tile" onClick={() => onTile(node)}>
+                <span className="cat-tile-icon">
+                  <CatIcon cat={node} size={52} />
+                  {node.children.length > 0 && <span className="folder-badge">{node.children.length}</span>}
+                </span>
+                <span className="cat-name">{node.name}</span>
+              </button>
+            ))}
+          </div>
+        </>
       )}
 
       <div className="spent-today">
