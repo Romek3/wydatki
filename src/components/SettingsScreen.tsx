@@ -1,12 +1,13 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useRef, useState } from 'react'
-import { CURRENCIES, db, ensureDefaults, getMeta, type Account, type Category, type Currency, type Kind } from '../db'
+import { CURRENCIES, db, getMeta, type Account, type Category, type Currency, type Kind } from '../db'
 import { useAccounts } from '../lib/accounts'
 import { exportBackup, exportCSV, readBackup, restoreBackup } from '../lib/backup'
 import { useCategories } from '../lib/categories'
 import { formatMoney, formatPlain, newId, parseSignedAmount } from '../lib/format'
 import { useI18n, type Lang } from '../lib/i18n'
 import { exportMoneyOkCsv, importMoneyOkCsv } from '../lib/moneyok'
+import { clearSelectedData, syncAvailable, useSyncState } from '../lib/sync'
 import { getThemeMode, setThemeMode, type ThemeMode } from '../lib/theme'
 import { useToast } from './Toast'
 import { ImportScreen } from './ImportScreen'
@@ -302,6 +303,246 @@ function AccountsManager() {
   )
 }
 
+function AdvancedManager() {
+  const toast = useToast()
+  const { lang } = useI18n()
+  const sync = useSyncState()
+  const isSignedIn = syncAvailable && sync.status !== 'off' && Boolean(sync.email)
+
+  const [selTx, setSelTx] = useState(true)
+  const [txMode, setTxMode] = useState<'all' | 'period'>('all')
+  const [fromDate, setFromDate] = useState('')
+  const [toDate, setToDate] = useState('')
+  const [selBudgets, setSelBudgets] = useState(false)
+  const [selRecurring, setSelRecurring] = useState(false)
+  const [selRules, setSelRules] = useState(false)
+  const [selAccounts, setSelAccounts] = useState(false)
+  const [selCategories, setSelCategories] = useState(false)
+  const [restoreDefaults, setRestoreDefaults] = useState(true)
+  const [includeCloud, setIncludeCloud] = useState(false)
+  const [busy, setBusy] = useState(false)
+
+  const hasStruct = selRules || selAccounts || selCategories
+  const anythingSelected = selTx || selBudgets || selRecurring || selRules || selAccounts || selCategories
+
+  const s =
+    lang === 'uk'
+      ? {
+          title: '⚙️ Додаткові (Zaawansowane)',
+          what: 'Що стерти',
+          tx: 'Транзакції',
+          allTime: 'Увесь час',
+          period: 'За період',
+          from: 'Від',
+          to: 'До',
+          budgets: 'Бюджети',
+          recurring: 'Автоплатежі (лише локально)',
+          rules: 'Правила імпорту',
+          accounts: 'Рахунки',
+          categories: 'Категорії',
+          restore: 'Відновити стандартні після очищення',
+          leaveEmptyHint: 'Якщо зняти галочку, списки залишаться порожніми.',
+          cloud: 'Також стерти у хмарі (Supabase)',
+          cloudHint: 'Видалить вибрані дані прямо з вашого акаунта Supabase без заходу на сайт.',
+          btn: '🗑️ Стерти вибрані дані',
+          done: 'Вибрані дані стерто',
+          needDates: 'Вкажіть хоча б одну дату періоду',
+          confirmTitle: (items: string, cloud: boolean) =>
+            `Ви впевнені, що хочете стерти:\n• ${items}\n\nДе: ${cloud ? 'локально + у хмарі (Supabase)' : 'лише локально на цьому пристрої'}\n\nЦю дію неможливо скасувати.`,
+          err: (msg: string) => `Помилка очищення: ${msg}`,
+        }
+      : lang === 'pl'
+        ? {
+            title: '⚙️ Zaawansowane',
+            what: 'Co usunąć',
+            tx: 'Transakcje',
+            allTime: 'Cały okres',
+            period: 'Zakres dat',
+            from: 'Od',
+            to: 'Do',
+            budgets: 'Budżety',
+            recurring: 'Płatności cykliczne (tylko lokalnie)',
+            rules: 'Reguły importu',
+            accounts: 'Konta',
+            categories: 'Kategorie',
+            restore: 'Przywróć domyślne po wyczyszczeniu',
+            leaveEmptyHint: 'Gdy odznaczysz, listy pozostaną puste.',
+            cloud: 'Usuń również w chmurze (Supabase)',
+            cloudHint: 'Usuwa wybrane dane bezpośrednio z Twojego konta Supabase bez wchodzenia na stronę.',
+            btn: '🗑️ Usuń wybrane dane',
+            done: 'Usunięto wybrane dane',
+            needDates: 'Podaj przynajmniej jedną datę zakresu',
+            confirmTitle: (items: string, cloud: boolean) =>
+              `Czy na pewno chcesz usunąć:\n• ${items}\n\nGdzie: ${cloud ? 'lokalnie + w chmurze (Supabase)' : 'tylko lokalnie na tym urządzeniu'}\n\nTej operacji nie można cofnąć.`,
+            err: (msg: string) => `Błąd usuwania: ${msg}`,
+          }
+        : {
+            title: '⚙️ Advanced',
+            what: 'What to delete',
+            tx: 'Transactions',
+            allTime: 'All time',
+            period: 'Date range',
+            from: 'From',
+            to: 'To',
+            budgets: 'Budgets',
+            recurring: 'Recurring payments (local only)',
+            rules: 'Import rules',
+            accounts: 'Accounts',
+            categories: 'Categories',
+            restore: 'Restore defaults after clearing',
+            leaveEmptyHint: 'If unchecked, lists will remain empty.',
+            cloud: 'Also delete in cloud (Supabase)',
+            cloudHint: 'Deletes selected data directly from your Supabase account without opening the dashboard.',
+            btn: '🗑️ Delete selected data',
+            done: 'Selected data deleted',
+            needDates: 'Enter at least one date for the range',
+            confirmTitle: (items: string, cloud: boolean) =>
+              `Are you sure you want to delete:\n• ${items}\n\nWhere: ${cloud ? 'locally + in cloud (Supabase)' : 'local device only'}\n\nThis cannot be undone.`,
+            err: (msg: string) => `Failed to delete: ${msg}`,
+          }
+
+  const runClear = async () => {
+    if (!anythingSelected || busy) return
+    if (selTx && txMode === 'period' && !fromDate && !toDate) {
+      toast(s.needDates)
+      return
+    }
+    const items: string[] = []
+    if (selTx) {
+      const range = txMode === 'period' ? ` (${fromDate || '…'} – ${toDate || '…'})` : ''
+      items.push(s.tx + range)
+    }
+    if (selBudgets) items.push(s.budgets)
+    if (selRecurring) items.push(s.recurring)
+    if (selRules) items.push(s.rules)
+    if (selAccounts) items.push(s.accounts)
+    if (selCategories) items.push(s.categories)
+
+    const useCloud = isSignedIn && includeCloud
+    if (!window.confirm(s.confirmTitle(items.join('\n• '), useCloud))) return
+
+    setBusy(true)
+    try {
+      await clearSelectedData({
+        transactions: selTx,
+        txPeriod: selTx && txMode === 'period' ? { from: fromDate, to: toDate } : undefined,
+        budgets: selBudgets,
+        recurring: selRecurring,
+        rules: selRules,
+        accounts: selAccounts,
+        categories: selCategories,
+        restoreDefaults: hasStruct ? restoreDefaults : false,
+        includeCloud: useCloud,
+      })
+      toast(s.done)
+    } catch (e) {
+      toast(s.err((e as Error).message))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <section className="card">
+      <h3>{s.title}</h3>
+      <p className="hint" style={{ marginBottom: 10 }}>
+        {s.what}:
+      </p>
+
+      <label className="row gap center-v" style={{ marginBottom: 8 }}>
+        <input type="checkbox" checked={selTx} onChange={(e) => setSelTx(e.target.checked)} style={{ width: 'auto' }} />
+        <span>{s.tx}</span>
+      </label>
+
+      {selTx && (
+        <div style={{ marginLeft: 24, marginBottom: 12 }}>
+          <div className="segmented" style={{ marginBottom: txMode === 'period' ? 8 : 0 }}>
+            <button type="button" className={txMode === 'all' ? 'active' : ''} onClick={() => setTxMode('all')}>
+              {s.allTime}
+            </button>
+            <button type="button" className={txMode === 'period' ? 'active' : ''} onClick={() => setTxMode('period')}>
+              {s.period}
+            </button>
+          </div>
+          {txMode === 'period' && (
+            <div className="row gap">
+              <label className="field grow">
+                <span>{s.from}</span>
+                <input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
+              </label>
+              <label className="field grow">
+                <span>{s.to}</span>
+                <input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} />
+              </label>
+            </div>
+          )}
+        </div>
+      )}
+
+      <label className="row gap center-v" style={{ marginBottom: 8 }}>
+        <input type="checkbox" checked={selBudgets} onChange={(e) => setSelBudgets(e.target.checked)} style={{ width: 'auto' }} />
+        <span>{s.budgets}</span>
+      </label>
+      <label className="row gap center-v" style={{ marginBottom: 8 }}>
+        <input type="checkbox" checked={selRecurring} onChange={(e) => setSelRecurring(e.target.checked)} style={{ width: 'auto' }} />
+        <span>{s.recurring}</span>
+      </label>
+      <label className="row gap center-v" style={{ marginBottom: 8 }}>
+        <input type="checkbox" checked={selRules} onChange={(e) => setSelRules(e.target.checked)} style={{ width: 'auto' }} />
+        <span>{s.rules}</span>
+      </label>
+      <label className="row gap center-v" style={{ marginBottom: 8 }}>
+        <input type="checkbox" checked={selAccounts} onChange={(e) => setSelAccounts(e.target.checked)} style={{ width: 'auto' }} />
+        <span>{s.accounts}</span>
+      </label>
+      <label className="row gap center-v" style={{ marginBottom: 12 }}>
+        <input type="checkbox" checked={selCategories} onChange={(e) => setSelCategories(e.target.checked)} style={{ width: 'auto' }} />
+        <span>{s.categories}</span>
+      </label>
+
+      {hasStruct && (
+        <div style={{ marginLeft: 24, marginBottom: 12 }}>
+          <label className="row gap center-v">
+            <input
+              type="checkbox"
+              checked={restoreDefaults}
+              onChange={(e) => setRestoreDefaults(e.target.checked)}
+              style={{ width: 'auto' }}
+            />
+            <span>{s.restore}</span>
+          </label>
+          {!restoreDefaults && (
+            <p className="hint" style={{ marginTop: 4 }}>
+              {s.leaveEmptyHint}
+            </p>
+          )}
+        </div>
+      )}
+
+      {isSignedIn && (
+        <div style={{ marginBottom: 14, paddingTop: 10, borderTop: '1px solid var(--border)' }}>
+          <label className="row gap center-v">
+            <input
+              type="checkbox"
+              checked={includeCloud}
+              onChange={(e) => setIncludeCloud(e.target.checked)}
+              style={{ width: 'auto' }}
+            />
+            <span>{s.cloud}</span>
+          </label>
+          <p className="hint" style={{ marginTop: 4 }}>
+            {s.cloudHint}
+          </p>
+        </div>
+      )}
+
+      <button className="btn danger" onClick={runClear} disabled={!anythingSelected || busy}>
+        {busy ? '…' : s.btn}
+      </button>
+    </section>
+  )
+}
+
 export function SettingsScreen() {
   const toast = useToast()
   const { lang, setLang, locale, t } = useI18n()
@@ -421,51 +662,6 @@ export function SettingsScreen() {
     </section>
   )
 
-  const wipeAllData = async () => {
-    const msg =
-      lang === 'uk'
-        ? 'Ви впевнені, що хочете стерти ВСІ локальні дані (транзакції, бюджети, рахунки, категорії, правила, автоплатежі)? Цю дію неможливо скасувати.'
-        : lang === 'pl'
-          ? 'Czy na pewno chcesz usunąć WSZYSTKIE lokalne dane (transakcje, budżety, konta, kategorie, reguły, płatności cykliczne)? Tej operacji nie można cofnąć.'
-          : 'Are you sure you want to delete ALL local data (transactions, budgets, accounts, categories, rules, recurring payments)? This cannot be undone.'
-    if (!window.confirm(msg)) return
-    await db.transaction(
-      'rw',
-      [db.categories, db.transactions, db.budgets, db.rules, db.accounts, db.recurring, db.outbox, db.meta],
-      async () => {
-        await Promise.all([
-          db.categories.clear(),
-          db.transactions.clear(),
-          db.budgets.clear(),
-          db.rules.clear(),
-          db.accounts.clear(),
-          db.recurring.clear(),
-          db.outbox.clear(),
-          db.meta.clear(),
-        ])
-      },
-    )
-    localStorage.removeItem('wydatki-shared-adjust')
-    await ensureDefaults()
-    toast(lang === 'uk' ? 'Усі локальні дані стерто' : lang === 'pl' ? 'Wszystkie lokalne dane zostały usunięte' : 'All local data cleared')
-  }
-
-  const advancedCard = (
-    <section className="card">
-      <h3>{lang === 'uk' ? '⚙️ Додаткові (Zaawansowane)' : lang === 'pl' ? '⚙️ Zaawansowane' : '⚙️ Advanced'}</h3>
-      <button className="btn danger" onClick={wipeAllData}>
-        {lang === 'uk' ? '🗑️ Стерти всі дані' : lang === 'pl' ? '🗑️ Wyczyść wszystkie dane' : '🗑️ Delete all data'}
-      </button>
-      <p className="hint" style={{ marginTop: 8 }}>
-        {lang === 'uk'
-          ? 'Очищає локальну базу на цьому пристрої та відновлює стандартні категорії, рахунки й правила. Якщо увімкнена синхронізація Supabase, хмарні копії потрібно очищати окремо.'
-          : lang === 'pl'
-            ? 'Czyści lokalną bazę na tym urządzeniu i przywraca domyślne kategorie, konta i reguły. Jeśli masz włączoną synchronizację Supabase, dane w chmurze usuń osobno.'
-            : 'Clears the local database on this device and restores default categories, accounts, and rules. If Supabase sync is enabled, cloud data must be cleared separately.'}
-      </p>
-    </section>
-  )
-
   if (
     section === 'categories' ||
     section === 'accounts' ||
@@ -492,7 +688,7 @@ export function SettingsScreen() {
         ) : section === 'data' ? (
           backupCard
         ) : (
-          advancedCard
+          <AdvancedManager />
         )}
       </div>
     )

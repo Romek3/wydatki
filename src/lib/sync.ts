@@ -491,4 +491,129 @@ export async function updatePassword(password: string) {
   if (data.session) void onSession(data.session)
 }
 
+export interface ClearDataOptions {
+  transactions: boolean
+  txPeriod?: { from: string; to: string }
+  budgets: boolean
+  recurring: boolean
+  rules: boolean
+  accounts: boolean
+  categories: boolean
+  restoreDefaults: boolean
+  includeCloud: boolean
+}
+
+export async function clearSelectedData(opts: ClearDataOptions): Promise<void> {
+  window.clearTimeout(pushTimer)
+  window.clearTimeout(pullTimer)
+  suppressAll = true
+  pendingOutbox.clear()
+  suppressed.clear()
+  const uid = currentUid
+  const syncTablesToClear: SyncTable[] = []
+
+  try {
+    if (flushOutboxPromise) await flushOutboxPromise
+    pendingOutbox.clear()
+
+    // 1. Delete from Supabase first (if requested) so a failure aborts before wiping local state.
+    if (opts.includeCloud && supabase && uid) {
+      if (opts.transactions) {
+        if (opts.txPeriod) {
+          const { from, to } = opts.txPeriod
+          let q = supabase.from('transactions').delete().eq('user_id', uid)
+          if (from) q = q.gte('data->>date', from)
+          if (to) q = q.lte('data->>date', to)
+          const { error } = await q
+          if (error) throw error
+        } else {
+          const { error } = await supabase.from('transactions').delete().eq('user_id', uid)
+          if (error) throw error
+          syncTablesToClear.push('transactions')
+        }
+      }
+      if (opts.budgets) {
+        const { error } = await supabase.from('budgets').delete().eq('user_id', uid)
+        if (error) throw error
+        syncTablesToClear.push('budgets')
+      }
+      if (opts.rules) {
+        const { error } = await supabase.from('rules').delete().eq('user_id', uid)
+        if (error) throw error
+        syncTablesToClear.push('rules')
+      }
+      if (opts.accounts) {
+        const { error } = await supabase.from('accounts').delete().eq('user_id', uid)
+        if (error) throw error
+        syncTablesToClear.push('accounts')
+      }
+      if (opts.categories) {
+        const { error } = await supabase.from('categories').delete().eq('user_id', uid)
+        if (error) throw error
+        syncTablesToClear.push('categories')
+      }
+    }
+
+    // 2. Delete locally in IndexedDB.
+    await db.transaction(
+      'rw',
+      [db.categories, db.transactions, db.budgets, db.rules, db.accounts, db.recurring, db.outbox, db.meta],
+      async () => {
+        if (opts.transactions) {
+          if (opts.txPeriod) {
+            const { from, to } = opts.txPeriod
+            const allTx = await db.transactions.toArray()
+            const ids = allTx
+              .filter((t) => (!from || t.date >= from) && (!to || t.date <= to))
+              .map((t) => t.id)
+            if (ids.length > 0) {
+              await db.transactions.bulkDelete(ids)
+              await db.outbox.bulkDelete(ids.map((id) => ['transactions', id] as [string, string]))
+            }
+          } else {
+            await db.transactions.clear()
+            await db.outbox.where('table').equals('transactions').delete()
+            localStorage.removeItem('wydatki-shared-adjust')
+          }
+        }
+        if (opts.budgets) {
+          await db.budgets.clear()
+          await db.outbox.where('table').equals('budgets').delete()
+        }
+        if (opts.recurring) {
+          await db.recurring.clear()
+        }
+        if (opts.rules) {
+          await db.rules.clear()
+          await db.outbox.where('table').equals('rules').delete()
+          await db.meta.delete('rulesSeeded')
+        }
+        if (opts.accounts) {
+          await db.accounts.clear()
+          await db.outbox.where('table').equals('accounts').delete()
+        }
+        if (opts.categories) {
+          await db.categories.clear()
+          await db.outbox.where('table').equals('categories').delete()
+        }
+        if (opts.includeCloud && uid && syncTablesToClear.length > 0) {
+          const cursorKey = `syncCursor:${uid}`
+          const cursors = (await getMeta<Record<string, string>>(cursorKey)) ?? {}
+          for (const tbl of syncTablesToClear) delete cursors[tbl]
+          await setMeta(cursorKey, cursors)
+        }
+      },
+    )
+  } finally {
+    suppressAll = false
+  }
+
+  // 3. Optionally restore starter defaults (with sync hooks active so cloud gets them too if cleared).
+  if (opts.restoreDefaults) {
+    if (opts.categories || opts.accounts || opts.rules) {
+      await ensureDefaults({ seedRules: opts.rules })
+    }
+  }
+}
+
 export const syncAvailable = Boolean(supabase)
