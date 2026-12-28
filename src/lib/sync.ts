@@ -14,7 +14,28 @@ import { supabase } from './supabase'
  */
 
 export const SYNC_TABLES: SyncTable[] = ['categories', 'transactions', 'budgets', 'rules', 'accounts']
+const LOCAL_TX_FIELDS = ['rawDescription', 'importKey', 'matchedRule', 'suggestedAction'] as const
 const BATCH = 400
+
+function stripLocalTxFields(row: Record<string, unknown>): Record<string, unknown> {
+  const copy = { ...row }
+  for (const key of LOCAL_TX_FIELDS) delete copy[key]
+  return copy
+}
+
+function mergeLocalTxFields(
+  remote: Record<string, unknown>,
+  local: Record<string, unknown> | undefined,
+): Record<string, unknown> {
+  if (!local) return remote
+  const merged = { ...remote }
+  for (const key of LOCAL_TX_FIELDS) {
+    if (merged[key] === undefined && local[key] !== undefined) {
+      merged[key] = local[key]
+    }
+  }
+  return merged
+}
 
 export type SyncStatus = 'off' | 'idle' | 'syncing' | 'error' | 'offline'
 export interface SyncState {
@@ -131,14 +152,24 @@ async function runPushOnce() {
       if (currentUid !== uid) return
       const chunk = mine.slice(i, i + BATCH)
       const rows = await db.table(name).bulkGet(chunk.map((c) => c.id))
-      const payload = chunk.map((c, idx) => {
-        const row = rows[idx] as { id: string } | undefined
-        return row
-          ? { user_id: uid, id: c.id, data: row, deleted: false }
-          : { user_id: uid, id: c.id, data: { id: c.id }, deleted: true }
-      })
-      const { error } = await supabase.from(name).upsert(payload, { onConflict: 'user_id,id' })
-      if (error) throw error
+      const payload: { user_id: string; id: string; data: Record<string, unknown>; deleted: boolean }[] = []
+      for (let idx = 0; idx < chunk.length; idx++) {
+        const c = chunk[idx]
+        const row = rows[idx] as Record<string, unknown> | undefined
+        if (!row) {
+          payload.push({ user_id: uid, id: c.id, data: { id: c.id }, deleted: true })
+        } else if (name === 'transactions') {
+          // Nie wysyłamy do chmury niezatwierdzonych/pominiętych wpisów ani surowych pól z PDF.
+          if (row.status === 'review' || row.status === 'ignored') continue
+          payload.push({ user_id: uid, id: c.id, data: stripLocalTxFields(row), deleted: false })
+        } else {
+          payload.push({ user_id: uid, id: c.id, data: row, deleted: false })
+        }
+      }
+      if (payload.length > 0) {
+        const { error } = await supabase.from(name).upsert(payload, { onConflict: 'user_id,id' })
+        if (error) throw error
+      }
       // Usuń z kolejki tylko te wpisy, które nie zmieniły się w trakcie wysyłania.
       await db.transaction('rw', db.outbox, async () => {
         for (const c of chunk) {
@@ -256,7 +287,14 @@ async function applyRemote(name: SyncTable, rows: RemoteRow[]) {
   try {
     const table = db.table(name)
     await db.transaction('rw', table, async () => {
-      if (toPut.length) await table.bulkPut(toPut.map((r) => r.data))
+      if (toPut.length) {
+        if (name === 'transactions') {
+          const locals = (await table.bulkGet(toPut.map((r) => r.id))) as (Record<string, unknown> | undefined)[]
+          await table.bulkPut(toPut.map((r, idx) => mergeLocalTxFields(r.data, locals[idx])))
+        } else {
+          await table.bulkPut(toPut.map((r) => r.data))
+        }
+      }
       if (toDelete.length) await table.bulkDelete(toDelete)
     })
   } finally {
