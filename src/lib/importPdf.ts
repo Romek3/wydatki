@@ -1,6 +1,7 @@
 import * as pdfjsLib from 'pdfjs-dist'
 import pdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import { db, type Kind, type Rule, type Transaction } from '../db'
+import { getBankProfiles, parseLinesWithProfile, type BankProfile } from './bankProfiles'
 import { newId } from './format'
 import { getTranslations } from './i18n'
 import { matchRule } from './rules'
@@ -26,11 +27,11 @@ interface ParsedTx {
   note: string
   rawDescription: string
   importKey: string
-  account: 'Millennium' | 'Trade Republic'
+  account: string
 }
 
 export interface ImportSummary {
-  bank: 'Millennium' | 'Trade Republic'
+  bank: string
   added: number
   duplicates: number
 }
@@ -415,12 +416,33 @@ function applyRuleToTx(
   }
 }
 
+export async function testProfileOnFile(
+  file: File,
+  profile: BankProfile,
+): Promise<{ detected: boolean; totalLines: number; count: number; preview: ParsedTx[] }> {
+  const pages = await extractPages(file)
+  const fullText = pages.flat().map((l) => l.text).join('\n')
+  let detected = false
+  try {
+    detected = new RegExp(profile.detectPattern, 'i').test(fullText)
+  } catch {
+    detected = false
+  }
+  const parsed = parseLinesWithProfile(pages, profile)
+  return {
+    detected,
+    totalLines: pages.flat().length,
+    count: parsed.length,
+    preview: parsed.slice(0, 6),
+  }
+}
+
 export async function importPdfFile(file: File, paidBy: 'me' | 'partner' = 'me'): Promise<ImportSummary> {
   const t = getTranslations()
   const pages = await extractPages(file)
   const fullText = pages.flat().map((l) => l.text).join('\n')
 
-  let bank: 'Millennium' | 'Trade Republic'
+  let bank: string
   let parsed: ParsedTx[]
   if (/bankmillennium\.pl|WYCIĄG ŁĄCZONY/i.test(fullText)) {
     bank = 'Millennium'
@@ -429,7 +451,19 @@ export async function importPdfFile(file: File, paidBy: 'me' | 'partner' = 'me')
     bank = 'Trade Republic'
     parsed = parseTradeRepublic(pages)
   } else {
-    throw new Error(t.import.unknownFormat(file.name))
+    const customProfiles = getBankProfiles()
+    const matchedProfile = customProfiles.find((p) => {
+      try {
+        return new RegExp(p.detectPattern, 'i').test(fullText)
+      } catch {
+        return false
+      }
+    })
+    if (!matchedProfile) {
+      throw new Error(t.import.unknownFormat(file.name))
+    }
+    bank = matchedProfile.name
+    parsed = parseLinesWithProfile(pages, matchedProfile)
   }
 
   if (parsed.length === 0) {
