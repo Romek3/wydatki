@@ -102,8 +102,15 @@ export function sanitizeSensitiveText(input: string, customRules: MaskRule[] = [
   // Długie alfanumeryczne/hex kody transakcji (12+ znaków, zawierające cyfry)
   out = out.replace(/\b(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{12,}\b/g, '[KOD]')
   if (maskAmounts) {
-    out = out.replace(/(?<!\d)-?\d{1,3}(?:[.\s]\d{3})*,\d{2}-?(?!\d)/g, '12,34')
-    out = out.replace(/(?<!\d)-?\d+\.\d{2}(?!\d)/g, '12.34')
+    out = out.replace(
+      /(?<!\d)(-?)\d{1,3}(?:[.\s]\d{3})*,\d{2}(-?)(?!\d)/g,
+      (_, lead: string, trail: string) => `${lead}12,34${trail}`,
+    )
+    // Exclude adjacent dots so dates like 2026.11.05 are not turned into 12.34.05.
+    out = out.replace(
+      /(?<!\d|\.)(-?)\d+\.\d{2}(-?)(?!\d|\.)/g,
+      (_, lead: string, trail: string) => `${lead}12.34${trail}`,
+    )
   }
   return out.replace(/\s{2,}/g, ' ').trim()
 }

@@ -1,6 +1,6 @@
 import { newId } from './format'
 
-export type ProfileDateFormat = 'YYYY-MM-DD' | 'DD.MM.YYYY' | 'DD-MM-YYYY' | 'DD/MM/YYYY' | 'D MMM YYYY'
+export type ProfileDateFormat = 'YYYY-MM-DD' | 'YYYY.MM.DD' | 'DD.MM.YYYY' | 'DD-MM-YYYY' | 'DD/MM/YYYY' | 'D MMM YYYY'
 
 export interface BankProfile {
   id: string
@@ -132,7 +132,7 @@ export function validateBankProfile(raw: unknown): { ok: true; profile: BankProf
     }
   }
 
-  const allowedDates: ProfileDateFormat[] = ['YYYY-MM-DD', 'DD.MM.YYYY', 'DD-MM-YYYY', 'DD/MM/YYYY', 'D MMM YYYY']
+  const allowedDates: ProfileDateFormat[] = ['YYYY-MM-DD', 'YYYY.MM.DD', 'DD.MM.YYYY', 'DD-MM-YYYY', 'DD/MM/YYYY', 'D MMM YYYY']
   const dateFormat = allowedDates.includes(obj.dateFormat as ProfileDateFormat)
     ? (obj.dateFormat as ProfileDateFormat)
     : 'DD.MM.YYYY'
@@ -239,6 +239,10 @@ function parseDateFromText(text: string, format: ProfileDateFormat): string | nu
   }
   if (format === 'YYYY-MM-DD') {
     const m = text.match(/\b(\d{4})-(\d{2})-(\d{2})\b/)
+    return m ? `${m[1]}-${m[2]}-${m[3]}` : parseNamedMonthDate(text)
+  }
+  if (format === 'YYYY.MM.DD') {
+    const m = text.match(/\b(\d{4})\.(\d{2})\.(\d{2})\b/)
     return m ? `${m[1]}-${m[2]}-${m[3]}` : parseNamedMonthDate(text)
   }
   if (format === 'DD.MM.YYYY') {
@@ -369,7 +373,7 @@ export function parseLinesWithProfile(pages: ProfileParsedLine[][], profile: Ban
 
     const firstLineCleaned = block[0]
       .replace(date, '')
-      .replace(/\b\d{2}[./-]\d{2}[./-]\d{4}\b|\b\d{4}-\d{2}-\d{2}\b/g, '')
+      .replace(/\b\d{2}[./-]\d{2}[./-]\d{4}\b|\b\d{4}[./-]\d{2}[./-]\d{2}\b/g, '')
       .replace(/\b\d{1,2}\s+[a-zA-ZąćęłńóśźżĄĆĘŁŃÓŚŹŻ]{3}\s+\d{4}\b/g, '')
       .replace(amountMatch, '')
       .replace(/(?<!\d)-?\d{1,3}(?:[.\s\u00a0]\d{3})*[.,]\d{2}-?\s*(?:PLN|EUR|USD|GBP|CHF|zł)?\b/gi, '')
@@ -414,7 +418,7 @@ export function buildAiParserPrompt(sampleText: string): string {
     '{',
     '  "name": "Short Bank Name (e.g. ING or Alior)",',
     '  "detectPattern": "regex matching unique header/domain text of this bank in the PDF",',
-    '  "dateFormat": "YYYY-MM-DD" | "DD.MM.YYYY" | "DD-MM-YYYY" | "DD/MM/YYYY" | "D MMM YYYY",',
+    '  "dateFormat": "YYYY-MM-DD" | "YYYY.MM.DD" | "DD.MM.YYYY" | "DD-MM-YYYY" | "DD/MM/YYYY" | "D MMM YYYY",',
     '  "txStartPattern": "regex matching the start of a single transaction line",',
     '  "amountPattern": "optional regex with capture group 1 for the transaction amount (avoid capturing running balance)",',
     '  "decimalSeparator": "," | ".",',
@@ -431,6 +435,8 @@ export function buildAiParserPrompt(sampleText: string): string {
     '- All regexes must be valid JavaScript RegExp patterns (case-insensitive flag "i" is applied).',
     '- Escape backslashes properly inside JSON strings (e.g. "\\\\d").',
     '- Prefer matching the transaction amount (not the ending balance column).',
+    '- If the sample shows signed amounts (e.g. "-12,34" vs "12,34"), use "amountMode": "signed".',
+    '- Keep "startAfterPattern" short and flexible (it matches the whole merged PDF line, not a single column); omit it if not clearly needed.',
     '- Return strictly JSON.',
     '',
     'Anonymized PDF sample:',
