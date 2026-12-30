@@ -980,6 +980,60 @@ h3 {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.add-reveal {
+  overflow: hidden;
+  max-height: 0;
+  opacity: 0;
+  transform: translateY(-6px);
+  pointer-events: none;
+  transition: max-height 0.28s ease, opacity 0.22s ease, transform 0.22s ease;
+}
+.add-reveal.open {
+  max-height: 460px;
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+.quick-cats-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.quick-cat-pill {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 999px;
+  background: var(--card-2);
+  border: 1px solid var(--border);
+  font-size: 14px;
+  font-weight: 500;
+  text-align: left;
+  min-width: 0;
+  transition: transform 0.1s ease;
+}
+.quick-cat-pill:active {
+  transform: scale(0.97);
+}
+.quick-cat-icon {
+  font-size: 18px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+.quick-cat-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.all-cats-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+}
+
 .emoji-row {
   display: flex;
   flex-wrap: wrap;

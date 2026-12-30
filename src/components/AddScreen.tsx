@@ -24,6 +24,7 @@ export function AddScreen() {
   const [toAccountId, setToAccountId] = useState<string>('')
   const [toAmountStr, setToAmountStr] = useState('')
   const [openGroup, setOpenGroup] = useState<CategoryNode | null>(null)
+  const [allCatsOpen, setAllCatsOpen] = useState(false)
   const [accountsOpen, setAccountsOpen] = useState(false)
   const [shake, setShake] = useState(false)
   const [editing, setEditing] = useState<Transaction | null>(null)
@@ -37,6 +38,7 @@ export function AddScreen() {
   const isCrossCurrency = !!selectedToAcc && selectedToAcc.currency !== activeCurrency
 
   const amount = parseAmount(amountStr)
+  const hasDigit = /\d/.test(amountStr)
   const today = todayISO()
   const recent = useLiveQuery(
     () => db.transactions.orderBy('createdAt').reverse().filter((t) => t.status === 'ok' && t.kind === kind).limit(5).toArray(),
@@ -53,10 +55,10 @@ export function AddScreen() {
   const isToday = date === today
 
   const suggestedCats = useMemo(() => {
-    if (kind === 'transfer' || !allOkForKind || allOkForKind.length === 0) return []
+    if (kind === 'transfer') return []
     const now = Date.now()
     const stats = new Map<string, { score: number; lastAt: number }>()
-    for (const tx of allOkForKind) {
+    for (const tx of allOkForKind ?? []) {
       if (!tx.categoryId || !catById.has(tx.categoryId)) continue
       const ageDays = Math.max(0, (now - tx.createdAt) / 86_400_000)
       const weight = ageDays <= 14 ? 2 : ageDays <= 60 ? 1.2 : 0.6
@@ -68,11 +70,22 @@ export function AddScreen() {
         stats.set(tx.categoryId, { score: weight, lastAt: tx.createdAt })
       }
     }
-    return [...stats.entries()]
+    const picked = [...stats.entries()]
       .sort((a, b) => b[1].score - a[1].score || b[1].lastAt - a[1].lastAt)
-      .slice(0, 4)
+      .slice(0, 6)
       .map(([id]) => catById.get(id)!)
-  }, [allOkForKind, kind, catById])
+    if (picked.length < 6) {
+      const seen = new Set(picked.map((c) => c.id))
+      for (const node of tree(kind)) {
+        if (picked.length >= 6) break
+        if (!seen.has(node.id)) {
+          picked.push(node)
+          seen.add(node.id)
+        }
+      }
+    }
+    return picked
+  }, [allOkForKind, kind, catById, tree])
 
   const spentTodayByCur = new Map<Currency, number>()
   for (const tx of todayExpenses) {
@@ -313,79 +326,68 @@ export function AddScreen() {
         </div>
       </div>
 
-      <div className="row gap">
-        <label className={`chip date-chip ${isToday ? '' : 'warn'}`}>
-          📅
-          <input type="date" value={date} onChange={(e) => setDate(e.target.value || today)} aria-label={t.common.date} />
-        </label>
-        {!isToday && (
-          <button className="chip" onClick={() => setDate(today)}>
-            {t.common.today}
-          </button>
-        )}
-        <input className="note-input grow" placeholder={t.add.notePlaceholder} value={note} onChange={(e) => setNote(e.target.value)} />
-      </div>
-
-      {kind === 'transfer' ? (
-        <section className="card transfer-card">
-          <label className="field">
-            <span>{t.common.toAccount}</span>
-            <select value={selectedToAcc?.id ?? ''} onChange={(e) => setToAccountId(e.target.value)}>
-              {toAccList.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.icon} {a.name} ({a.currency})
-                </option>
-              ))}
-            </select>
+      <div className={`add-reveal ${hasDigit ? 'open' : ''}`}>
+        <div className="row gap" style={{ marginBottom: 10 }}>
+          <label className={`chip date-chip ${isToday ? '' : 'warn'}`}>
+            📅
+            <input type="date" value={date} onChange={(e) => setDate(e.target.value || today)} aria-label={t.common.date} />
           </label>
-          {isCrossCurrency && (
+          {!isToday && (
+            <button className="chip" onClick={() => setDate(today)}>
+              {t.common.today}
+            </button>
+          )}
+          <input className="note-input grow" placeholder={t.add.notePlaceholder} value={note} onChange={(e) => setNote(e.target.value)} />
+        </div>
+
+        {kind === 'transfer' ? (
+          <section className="card transfer-card">
             <label className="field">
-              <span>
-                {t.common.receivedAmount} ({selectedToAcc?.currency})
-              </span>
-              <input
-                inputMode="decimal"
-                placeholder="0,00"
-                value={toAmountStr}
-                onChange={(e) => setToAmountStr(e.target.value)}
-              />
+              <span>{t.common.toAccount}</span>
+              <select value={selectedToAcc?.id ?? ''} onChange={(e) => setToAccountId(e.target.value)}>
+                {toAccList.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.icon} {a.name} ({a.currency})
+                  </option>
+                ))}
+              </select>
             </label>
-          )}
-          <button className="btn primary" onClick={saveTransfer}>
-            {t.common.saveTransfer}
-          </button>
-        </section>
-      ) : (
-        <>
-          {suggestedCats.length > 0 && (
-            <div className="row gap" style={{ overflowX: 'auto', paddingBottom: 2, marginBottom: 8 }}>
-              {suggestedCats.map((cat) => (
-                <button
-                  key={cat.id}
-                  type="button"
-                  className="chip"
-                  style={{ flexShrink: 0, display: 'inline-flex', alignItems: 'center', gap: 6 }}
-                  onClick={() => save(cat)}
-                >
-                  <span>{cat.icon}</span>
-                  <span>{cat.name}</span>
-                </button>
-              ))}
-            </div>
-          )}
-          <div className="cat-grid">
-            {tree(kind).map((node) => (
-              <button key={node.id} className="cat-tile" onClick={() => onTile(node)}>
-                <span className="cat-tile-icon">
-                  <CatIcon cat={node} size={52} />
-                  {node.children.length > 0 && <span className="folder-badge">{node.children.length}</span>}
+            {isCrossCurrency && (
+              <label className="field">
+                <span>
+                  {t.common.receivedAmount} ({selectedToAcc?.currency})
                 </span>
-                <span className="cat-name">{node.name}</span>
-              </button>
-            ))}
+                <input
+                  inputMode="decimal"
+                  placeholder="0,00"
+                  value={toAmountStr}
+                  onChange={(e) => setToAmountStr(e.target.value)}
+                />
+              </label>
+            )}
+            <button className="btn primary" onClick={saveTransfer}>
+              {t.common.saveTransfer}
+            </button>
+          </section>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {suggestedCats.length > 0 && (
+              <div className="quick-cats-grid">
+                {suggestedCats.map((cat) => (
+                  <button key={cat.id} type="button" className="quick-cat-pill" onClick={() => save(cat)}>
+                    <span className="quick-cat-icon">{cat.icon}</span>
+                    <span className="quick-cat-name">{cat.name}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+            <button type="button" className="btn all-cats-btn" onClick={() => setAllCatsOpen(true)}>
+              <span>⋮⋮⋮</span>
+              <span>{lang === 'uk' ? 'Усі категорії' : lang === 'pl' ? 'Wszystkie kategorie' : 'All categories'}</span>
+            </button>
           </div>
-        </>
-      )}
+        )}
+      </div>
 
       <div className="spent-today">
         {t.add.spentToday}:{' '}
@@ -414,6 +416,32 @@ export function AddScreen() {
         </button>
       </section>
 
+      {allCatsOpen && kind !== 'transfer' && (
+        <Sheet
+          title={lang === 'uk' ? 'Усі категорії' : lang === 'pl' ? 'Wszystkie kategorie' : 'All categories'}
+          onClose={() => setAllCatsOpen(false)}
+        >
+          {amount !== null && <p className="hint center">{t.add.chooseSubcat(formatMoney(amount, activeCurrency))}</p>}
+          <div className="cat-grid">
+            {tree(kind).map((node) => (
+              <button
+                key={node.id}
+                className="cat-tile"
+                onClick={() => {
+                  setAllCatsOpen(false)
+                  onTile(node)
+                }}
+              >
+                <span className="cat-tile-icon">
+                  <CatIcon cat={node} size={52} />
+                  {node.children.length > 0 && <span className="folder-badge">{node.children.length}</span>}
+                </span>
+                <span className="cat-name">{node.name}</span>
+              </button>
+            ))}
+          </div>
+        </Sheet>
+      )}
       {openGroup && (
         <Sheet title={`${openGroup.icon} ${openGroup.name}`} onClose={() => setOpenGroup(null)}>
           {amount !== null && <p className="hint center">{t.add.chooseSubcat(formatMoney(amount, activeCurrency))}</p>}
