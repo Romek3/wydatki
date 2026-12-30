@@ -6,6 +6,7 @@ import { exportBackup, exportCSV, readBackup, restoreBackup } from '../lib/backu
 import { useCategories } from '../lib/categories'
 import { formatMoney, formatPlain, newId, parseSignedAmount } from '../lib/format'
 import { useI18n, type Lang } from '../lib/i18n'
+import { useSwipeBack } from '../lib/useSwipeBack'
 import { exportMoneyOkCsv, importMoneyOkCsv } from '../lib/moneyok'
 import { clearSelectedData, syncAvailable, useSyncState } from '../lib/sync'
 import { getThemeMode, setThemeMode, type ThemeMode } from '../lib/theme'
@@ -679,31 +680,7 @@ export function SettingsScreen() {
     </section>
   )
 
-  const backSwipe = useRef<{ x: number; y: number } | null>(null)
-  const onSubTouchStart = (e: React.TouchEvent) => {
-    const pt = e.touches[0]
-    const target = e.target as HTMLElement | null
-    if (!pt || target?.closest('input, select, textarea, .swipe-wrap, .swipe-tx-wrap')) {
-      backSwipe.current = null
-      return
-    }
-    backSwipe.current = { x: pt.clientX, y: pt.clientY }
-  }
-  const onSubTouchEnd = (e: React.TouchEvent) => {
-    const start = backSwipe.current
-    backSwipe.current = null
-    if (!start) return
-    const pt = e.changedTouches[0]
-    if (!pt) return
-    const dx = pt.clientX - start.x
-    const dy = Math.abs(pt.clientY - start.y)
-    if (dx >= 55 && dx > dy * 1.25) {
-      setSection('menu')
-    }
-  }
-  const onSubTouchCancel = () => {
-    backSwipe.current = null
-  }
+  const swipeBack = useSwipeBack(section !== 'menu' ? () => setSection('menu') : undefined)
 
   if (
     section === 'categories' ||
@@ -714,13 +691,7 @@ export function SettingsScreen() {
     section === 'advanced'
   ) {
     return (
-      <div
-        className="screen"
-        style={{ minHeight: 'calc(100dvh - 140px)' }}
-        onTouchStart={onSubTouchStart}
-        onTouchEnd={onSubTouchEnd}
-        onTouchCancel={onSubTouchCancel}
-      >
+      <div className="screen" style={swipeBack.style} {...swipeBack.handlers}>
         <div className="sub-header">
           <button className="back-btn" onClick={() => setSection('menu')}>
             ‹ {t.tabs.settings}
