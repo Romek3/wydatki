@@ -39,14 +39,16 @@ export function useSwipeBack(onBack?: () => void) {
     const dy = pt.clientY - s.startY
 
     if (s.axis === 'none') {
-      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return
-      if (dx > 0 && dx > Math.abs(dy) * 1.2) {
+      if (Math.abs(dx) < 4 && Math.abs(dy) < 4) return
+      if (dx > 0 && dx > Math.abs(dy)) {
         s.axis = 'x'
         setDragging(true)
+        setOffset(dx)
       } else {
         s.axis = 'y'
         return
       }
+      return
     }
 
     if (s.axis === 'x') {
