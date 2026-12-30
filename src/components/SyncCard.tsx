@@ -3,7 +3,7 @@ import { signOut, syncAvailable, syncNow, useSyncState } from '../lib/sync'
 
 const T: Record<Lang, Record<string, string>> = {
   pl: {
-    title: 'Konto i synchronizacja',
+    title: 'Profil i synchronizacja',
     signOut: 'Wyloguj',
     syncNow: 'Synchronizuj teraz',
     loggedAs: 'Zalogowano jako',
@@ -17,7 +17,7 @@ const T: Record<Lang, Record<string, string>> = {
     unsyncedConfirm: 'Nie udało się wysłać wszystkich zmian do chmury. Wylogowanie bez internetu spowoduje ich utratę. Wylogować mimo to?',
   },
   uk: {
-    title: 'Акаунт і синхронізація',
+    title: 'Профіль і синхронізація',
     signOut: 'Вийти',
     syncNow: 'Синхронізувати зараз',
     loggedAs: 'Увійшов як',
@@ -31,7 +31,7 @@ const T: Record<Lang, Record<string, string>> = {
     unsyncedConfirm: 'Не всі зміни вдалося відправити в хмару. Вихід зараз призведе до їх втрати. Все одно вийти?',
   },
   en: {
-    title: 'Account & Sync',
+    title: 'Profile & Sync',
     signOut: 'Sign out',
     syncNow: 'Sync now',
     loggedAs: 'Signed in as',

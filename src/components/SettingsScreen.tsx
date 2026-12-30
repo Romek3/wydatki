@@ -714,7 +714,10 @@ export function SettingsScreen() {
         ) : section === 'recurring' ? (
           <RecurringManager />
         ) : section === 'data' ? (
-          backupCard
+          <>
+            <SyncCard />
+            {backupCard}
+          </>
         ) : (
           <AdvancedManager />
         )}
@@ -750,7 +753,7 @@ export function SettingsScreen() {
         </button>
         <button className="menu-item" onClick={() => setSection('data')}>
           <span className="menu-item-title">
-            {lang === 'uk' ? '📦 Експорт та імпорт' : lang === 'pl' ? '📦 Eksport i import' : '📦 Export & import'}
+            {lang === 'uk' ? '👤 Профіль і дані' : lang === 'pl' ? '👤 Profil i dane' : '👤 Profile & data'}
           </span>
           <span className="menu-item-right">
             <span className="menu-chev">›</span>
@@ -801,8 +804,6 @@ export function SettingsScreen() {
         </div>
         <p className="hint">{t.settings.languageHint}</p>
       </section>
-
-      <SyncCard />
 
       <section className="card">
         <h3>{t.settings.about}</h3>
