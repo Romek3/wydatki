@@ -169,6 +169,16 @@ export function validateBankProfile(raw: unknown): { ok: true; profile: BankProf
   }
 }
 
+function parseJsonLenient(text: string): unknown {
+  try {
+    return JSON.parse(text)
+  } catch {
+    // AI models often emit single-escaped regex sequences like \d, \s, \., \[ inside JSON strings.
+    const repaired = text.replace(/\\(?!["\\/bfnrtu])/g, '\\\\')
+    return JSON.parse(repaired)
+  }
+}
+
 export function extractJsonFromAiResponse(text: string): unknown {
   const trimmed = text.trim()
   const fenceMatch = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i)
@@ -176,9 +186,9 @@ export function extractJsonFromAiResponse(text: string): unknown {
   const firstBrace = candidate.indexOf('{')
   const lastBrace = candidate.lastIndexOf('}')
   if (firstBrace >= 0 && lastBrace > firstBrace) {
-    return JSON.parse(candidate.slice(firstBrace, lastBrace + 1))
+    return parseJsonLenient(candidate.slice(firstBrace, lastBrace + 1))
   }
-  return JSON.parse(candidate)
+  return parseJsonLenient(candidate)
 }
 
 function parseDateFromText(text: string, format: ProfileDateFormat): string | null {
