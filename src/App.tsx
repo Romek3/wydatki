@@ -69,6 +69,7 @@ function AppContent() {
   const { t } = useI18n()
   const [tab, setTab] = useState<TabId>('add')
   const [barExpanded, setBarExpanded] = useState(false)
+  const [isScrolling, setIsScrolling] = useState(false)
   const reviewCount = useLiveQuery(() => db.transactions.where('status').equals('review').count(), []) ?? 0
 
   const barRef = useRef<HTMLElement>(null)
@@ -76,6 +77,7 @@ function AppContent() {
   const btnRefs = useRef<(HTMLButtonElement | null)[]>([])
   const dragRef = useRef<{ active: boolean; startX: number; pos: number; prevX: number } | null>(null)
   const collapseTimerRef = useRef<number | undefined>(undefined)
+  const scrollTimerRef = useRef<number | undefined>(undefined)
 
   const expandBar = () => {
     setBarExpanded(true)
@@ -91,11 +93,15 @@ function AppContent() {
   useEffect(() => {
     const onScroll = () => {
       if (collapseTimerRef.current !== undefined) collapseBar()
+      setIsScrolling(true)
+      window.clearTimeout(scrollTimerRef.current)
+      scrollTimerRef.current = window.setTimeout(() => setIsScrolling(false), 280)
     }
     window.addEventListener('scroll', onScroll, { passive: true, capture: true })
     return () => {
       window.removeEventListener('scroll', onScroll, { capture: true })
       window.clearTimeout(collapseTimerRef.current)
+      window.clearTimeout(scrollTimerRef.current)
     }
   }, [])
 
@@ -206,7 +212,7 @@ function AppContent() {
       </main>
       <nav
         ref={barRef}
-        className={`tabbar${barExpanded ? ' expanded' : ''}`}
+        className={`tabbar${barExpanded ? ' expanded' : ''}${isScrolling ? ' scrolling' : ''}`}
         onPointerDown={onBarPointerDown}
         onPointerMove={onBarPointerMove}
         onPointerUp={onBarPointerUp}
