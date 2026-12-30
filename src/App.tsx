@@ -95,7 +95,7 @@ function AppContent() {
       if (collapseTimerRef.current !== undefined) collapseBar()
       setIsScrolling(true)
       window.clearTimeout(scrollTimerRef.current)
-      scrollTimerRef.current = window.setTimeout(() => setIsScrolling(false), 280)
+      scrollTimerRef.current = window.setTimeout(() => setIsScrolling(false), 450)
     }
     window.addEventListener('scroll', onScroll, { passive: true, capture: true })
     return () => {
