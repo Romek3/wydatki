@@ -208,6 +208,7 @@ export function ImportScreen() {
           decimalSeparator: profile.decimalSeparator,
           amountMode: profile.amountMode,
           debitPattern: profile.debitPattern,
+          creditPattern: profile.creditPattern,
           ignoreLinePattern: profile.ignoreLinePattern,
           startAfterPattern: profile.startAfterPattern,
           stopAtPattern: profile.stopAtPattern,
@@ -395,26 +396,28 @@ export function ImportScreen() {
       </section>
 
       <section className="stack">
-        <div className="row gap center-v">
-          <h3 className="grow" style={{ marginBottom: 0 }}>
+        <div className="row gap center-v" style={{ flexWrap: 'wrap', rowGap: 8 }}>
+          <h3 className="grow" style={{ marginBottom: 0, whiteSpace: 'nowrap' }}>
             {t.import.queueTitle(queue.length)}
           </h3>
           {queue.length > 0 && (
-            <button
-              className="btn small danger"
-              onClick={async () => {
-                if (!window.confirm(t.import.clearQueueConfirm(queue.length))) return
-                await db.transactions.where('status').equals('review').delete()
-                toast(t.import.queueCleared)
-              }}
-            >
-              {t.import.clearQueue}
-            </button>
-          )}
-          {readyItems.length > 0 && (
-            <button className="btn small primary" onClick={approveAllReady}>
-              {t.import.approveMatched(readyItems.length)}
-            </button>
+            <div className="row gap" style={{ flexWrap: 'wrap' }}>
+              <button
+                className="btn small danger"
+                onClick={async () => {
+                  if (!window.confirm(t.import.clearQueueConfirm(queue.length))) return
+                  await db.transactions.where('status').equals('review').delete()
+                  toast(t.import.queueCleared)
+                }}
+              >
+                {t.import.clearQueue}
+              </button>
+              {readyItems.length > 0 && (
+                <button className="btn small primary" onClick={approveAllReady}>
+                  {t.import.approveMatched(readyItems.length)}
+                </button>
+              )}
+            </div>
           )}
         </div>
 

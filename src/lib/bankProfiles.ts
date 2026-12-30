@@ -16,6 +16,8 @@ export interface BankProfile {
   amountMode: 'signed' | 'abs_with_debit_pattern'
   /** Used when amountMode is 'abs_with_debit_pattern' to decide expense vs income */
   debitPattern?: string
+  /** Optional regex taking priority over debitPattern to detect income (e.g. Zasilenie|Wpływ|Zwrot) */
+  creditPattern?: string
   /** Optional regex to skip headers, footers, or balance summary lines */
   ignoreLinePattern?: string
   /** Optional regex: ignore lines until this line appears */
@@ -122,7 +124,7 @@ export function validateBankProfile(raw: unknown): { ok: true; profile: BankProf
   if (!safeRegex(detectPattern)) return { ok: false, error: 'Invalid regex in "detectPattern".' }
   if (!safeRegex(txStartPattern)) return { ok: false, error: 'Invalid regex in "txStartPattern".' }
 
-  const optionalRegexFields = ['amountPattern', 'debitPattern', 'ignoreLinePattern', 'startAfterPattern', 'stopAtPattern'] as const
+  const optionalRegexFields = ['amountPattern', 'debitPattern', 'creditPattern', 'ignoreLinePattern', 'startAfterPattern', 'stopAtPattern'] as const
   for (const field of optionalRegexFields) {
     const val = obj[field]
     if (typeof val === 'string' && val.trim() && !safeRegex(val)) {
@@ -153,6 +155,8 @@ export function validateBankProfile(raw: unknown): { ok: true; profile: BankProf
       decimalSeparator,
       amountMode,
       debitPattern: typeof obj.debitPattern === 'string' && obj.debitPattern.trim() ? obj.debitPattern.trim() : undefined,
+      creditPattern:
+        typeof obj.creditPattern === 'string' && obj.creditPattern.trim() ? obj.creditPattern.trim() : undefined,
       ignoreLinePattern:
         typeof obj.ignoreLinePattern === 'string' && obj.ignoreLinePattern.trim()
           ? obj.ignoreLinePattern.trim()
@@ -288,6 +292,7 @@ export function parseLinesWithProfile(pages: ProfileParsedLine[][], profile: Ban
   const startAfterRe = safeRegex(profile.startAfterPattern)
   const stopAtRe = safeRegex(profile.stopAtPattern)
   const debitRe = safeRegex(profile.debitPattern)
+  const creditRe = safeRegex(profile.creditPattern)
   const customAmountRe = safeRegex(profile.amountPattern, 'i')
 
   const blocks: string[][] = []
@@ -354,7 +359,9 @@ export function parseLinesWithProfile(pages: ProfileParsedLine[][], profile: Ban
     if (!parsedAmount) continue
 
     let kind: 'expense' | 'income'
-    if (profile.amountMode === 'abs_with_debit_pattern' && debitRe) {
+    if (creditRe && creditRe.test(joined)) {
+      kind = 'income'
+    } else if (profile.amountMode === 'abs_with_debit_pattern' && debitRe) {
       kind = debitRe.test(joined) ? 'expense' : 'income'
     } else {
       kind = parsedAmount.isNegative ? 'expense' : 'income'
@@ -363,7 +370,10 @@ export function parseLinesWithProfile(pages: ProfileParsedLine[][], profile: Ban
     const firstLineCleaned = block[0]
       .replace(date, '')
       .replace(/\b\d{2}[./-]\d{2}[./-]\d{4}\b|\b\d{4}-\d{2}-\d{2}\b/g, '')
+      .replace(/\b\d{1,2}\s+[a-zA-ZąćęłńóśźżĄĆĘŁŃÓŚŹŻ]{3}\s+\d{4}\b/g, '')
       .replace(amountMatch, '')
+      .replace(/(?<!\d)-?\d{1,3}(?:[.\s\u00a0]\d{3})*[.,]\d{2}-?\s*(?:PLN|EUR|USD|GBP|CHF|zł)?\b/gi, '')
+      .replace(/\b(?:PLN|EUR|USD|GBP|CHF|zł)\b/gi, '')
       .replace(/\s{2,}/g, ' ')
       .trim()
 
@@ -410,6 +420,7 @@ export function buildAiParserPrompt(sampleText: string): string {
     '  "decimalSeparator": "," | ".",',
     '  "amountMode": "signed" | "abs_with_debit_pattern",',
     '  "debitPattern": "optional regex used when amountMode is abs_with_debit_pattern to identify expenses",',
+    '  "creditPattern": "optional regex taking priority over debitPattern to detect income (e.g. Zasilenie|Wpływ|Zwrot)",',
     '  "ignoreLinePattern": "optional regex for headers/footers/summary lines to skip",',
     '  "startAfterPattern": "optional regex after which the transaction table starts",',
     '  "stopAtPattern": "optional regex where the transaction table ends",',
