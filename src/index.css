@@ -590,6 +590,29 @@ h3 {
   color: var(--text);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
 }
+.add-top-segmented button {
+  padding: 8px 4px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.seg-label-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+.seg-badge {
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--expense);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+}
 
 .card {
   background: var(--card);

@@ -5,6 +5,7 @@ import { useAccounts } from '../lib/accounts'
 import { useCategories, type CategoryNode } from '../lib/categories'
 import { CURRENCY_SYMBOLS, formatMoney, formatPlain, hasMathOp, newId, parseAmount, todayISO } from '../lib/format'
 import { useI18n } from '../lib/i18n'
+import { ImportScreen } from './ImportScreen'
 import { useToast } from './Toast'
 import { TransactionEditor } from './TransactionEditor'
 import { TransactionRow } from './TransactionRow'
@@ -29,7 +30,9 @@ export function AddScreen() {
   const [shake, setShake] = useState(false)
   const [editing, setEditing] = useState<Transaction | null>(null)
   const [showHistory, setShowHistory] = useState(false)
+  const [showImport, setShowImport] = useState(false)
   const amountRef = useRef<HTMLInputElement>(null)
+  const reviewCount = useLiveQuery(() => db.transactions.where('status').equals('review').count(), []) ?? 0
 
   const selectedAcc = (accountId ? accById.get(accountId) : undefined) ?? defaultAccount
   const activeCurrency = selectedAcc?.currency ?? 'PLN'
@@ -223,19 +226,30 @@ export function AddScreen() {
 
   return (
     <div className="screen add-screen">
-      <div className="segmented">
-        <button className={kind === 'expense' ? 'active' : ''} onClick={() => setKind('expense')}>
+      <div className="segmented add-top-segmented">
+        <button className={!showImport && kind === 'expense' ? 'active' : ''} onClick={() => { setShowImport(false); setKind('expense') }}>
           {t.common.expense}
         </button>
-        <button className={kind === 'income' ? 'active' : ''} onClick={() => setKind('income')}>
+        <button className={!showImport && kind === 'income' ? 'active' : ''} onClick={() => { setShowImport(false); setKind('income') }}>
           {t.common.income}
         </button>
         {accounts.length > 1 && (
-          <button className={kind === 'transfer' ? 'active' : ''} onClick={() => setKind('transfer')}>
+          <button className={!showImport && kind === 'transfer' ? 'active' : ''} onClick={() => { setShowImport(false); setKind('transfer') }}>
             {t.common.transfer}
           </button>
         )}
+        <button className={showImport ? 'active' : ''} onClick={() => setShowImport(true)}>
+          <span className="seg-label-wrap">
+            {lang === 'uk' ? 'Імпорт' : lang === 'pl' ? 'Import' : 'Import'}
+            {reviewCount > 0 && <span className="seg-badge">{reviewCount > 99 ? '99+' : reviewCount}</span>}
+          </span>
+        </button>
       </div>
+
+      {showImport ? (
+        <ImportScreen />
+      ) : (
+        <>
 
       {accounts.length > 0 && selectedAcc && (
         <div className={`acc-dropdown ${accountsOpen ? 'open' : ''}`}>
@@ -456,6 +470,8 @@ export function AddScreen() {
         </Sheet>
       )}
       {editing && <TransactionEditor tx={editing} onClose={() => setEditing(null)} />}
+        </>
+      )}
     </div>
   )
 }

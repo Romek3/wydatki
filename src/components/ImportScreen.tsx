@@ -75,6 +75,7 @@ export function ImportScreen() {
   const testPdfRef = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
   const [sampleBusy, setSampleBusy] = useState(false)
+  const [showImport, setShowImport] = useState(false)
   const [showSample, setShowSample] = useState(false)
   const [showMaskRules, setShowMaskRules] = useState(false)
   const [showProfiles, setShowProfiles] = useState(false)
@@ -350,47 +351,59 @@ export function ImportScreen() {
   return (
     <div className="screen">
       <section className="card">
-        <h3>{t.import.title}</h3>
-        <p className="hint">{t.import.hint}</p>
-        <div className="field" style={{ marginBottom: 10 }}>
-          <span>{sh.statementOwner}</span>
-          <div className="segmented">
-            <button type="button" className={statementOwner === 'me' ? 'active' : ''} onClick={() => setStatementOwner('me')}>
-              {names.me}
-            </button>
-            <button type="button" className={statementOwner === 'partner' ? 'active' : ''} onClick={() => setStatementOwner('partner')}>
-              {names.partner}
-            </button>
-          </div>
-        </div>
-        <button className="btn primary" disabled={busy} onClick={() => fileRef.current?.click()}>
-          {busy ? t.import.processing : t.import.pickFiles}
+        <button
+          type="button"
+          className="day-header"
+          onClick={() => setShowImport((s) => !s)}
+          style={{ width: '100%' }}
+        >
+          <span>{t.import.title}</span>
+          <span className="muted">{showImport ? '▾' : '▸'}</span>
         </button>
-        <input
-          ref={fileRef}
-          type="file"
-          accept="application/pdf,.pdf"
-          multiple
-          hidden
-          onChange={(e) => {
-            handleFiles(e.target.files)
-            e.target.value = ''
-          }}
-        />
-        {errorMsg && (
-          <div className="error-box">
-            <pre>{errorMsg}</pre>
-            <div className="row gap">
-              <button
-                className="btn small"
-                onClick={() => navigator.clipboard?.writeText(errorMsg).then(() => toast(t.import.copiedError))}
-              >
-                {t.common.copy}
-              </button>
-              <button className="btn small" onClick={() => setErrorMsg(null)}>
-                {t.common.close}
-              </button>
+        {showImport && (
+          <div className="stack" style={{ marginTop: 10 }}>
+            <p className="hint" style={{ margin: 0 }}>{t.import.hint}</p>
+            <div className="field" style={{ marginBottom: 4 }}>
+              <span>{sh.statementOwner}</span>
+              <div className="segmented">
+                <button type="button" className={statementOwner === 'me' ? 'active' : ''} onClick={() => setStatementOwner('me')}>
+                  {names.me}
+                </button>
+                <button type="button" className={statementOwner === 'partner' ? 'active' : ''} onClick={() => setStatementOwner('partner')}>
+                  {names.partner}
+                </button>
+              </div>
             </div>
+            <button className="btn primary" disabled={busy} onClick={() => fileRef.current?.click()}>
+              {busy ? t.import.processing : t.import.pickFiles}
+            </button>
+            <input
+              ref={fileRef}
+              type="file"
+              accept="application/pdf,.pdf"
+              multiple
+              hidden
+              onChange={(e) => {
+                handleFiles(e.target.files)
+                e.target.value = ''
+              }}
+            />
+            {errorMsg && (
+              <div className="error-box">
+                <pre>{errorMsg}</pre>
+                <div className="row gap">
+                  <button
+                    className="btn small"
+                    onClick={() => navigator.clipboard?.writeText(errorMsg).then(() => toast(t.import.copiedError))}
+                  >
+                    {t.common.copy}
+                  </button>
+                  <button className="btn small" onClick={() => setErrorMsg(null)}>
+                    {t.common.close}
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         )}
       </section>

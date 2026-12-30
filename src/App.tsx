@@ -232,7 +232,7 @@ function AppContent() {
           >
             <span className="tab-icon-wrap">
               <span className="tab-icon">{item.icon}</span>
-              {item.id === 'settings' && reviewCount > 0 && <span className="tab-badge">{reviewCount > 99 ? '99+' : reviewCount}</span>}
+              {item.id === 'add' && reviewCount > 0 && <span className="tab-badge">{reviewCount > 99 ? '99+' : reviewCount}</span>}
             </span>
             <span>{t.tabs[item.id]}</span>
           </button>
