@@ -172,7 +172,7 @@ h3 {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   padding: 4px;
   border-radius: 999px;
-  background: linear-gradient(180deg, rgba(46, 46, 54, 0.68), rgba(24, 24, 30, 0.78));
+  background: linear-gradient(180deg, rgba(46, 46, 54, 0.38), rgba(24, 24, 30, 0.46));
   backdrop-filter: blur(28px) saturate(200%);
   -webkit-backdrop-filter: blur(28px) saturate(200%);
   border: 1px solid rgba(255, 255, 255, 0.16);
@@ -193,16 +193,16 @@ h3 {
     box-shadow 0.45s cubic-bezier(0.32, 0.72, 0, 1);
 }
 .tabbar.scrolling {
-  background: linear-gradient(180deg, rgba(46, 46, 54, 0.34), rgba(24, 24, 30, 0.42));
-  border-color: rgba(255, 255, 255, 0.26);
+  background: linear-gradient(180deg, rgba(46, 46, 54, 0.16), rgba(24, 24, 30, 0.22));
+  border-color: rgba(255, 255, 255, 0.24);
   box-shadow:
-    0 10px 28px rgba(0, 0, 0, 0.34),
-    inset 0 1px 1px rgba(255, 255, 255, 0.36),
+    0 10px 28px rgba(0, 0, 0, 0.28),
+    inset 0 1px 1px rgba(255, 255, 255, 0.34),
     inset 0 -1px 1px rgba(255, 255, 255, 0.08);
 }
 .tabbar.scrolling .tabbar-lens {
-  background: radial-gradient(120% 100% at 50% 0%, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.04) 70%);
-  border-color: rgba(255, 255, 255, 0.3);
+  background: radial-gradient(120% 100% at 50% 0%, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.02) 70%);
+  border-color: rgba(255, 255, 255, 0.26);
 }
 .tabbar.expanded,
 .tabbar.pressed,
@@ -221,7 +221,7 @@ h3 {
   left: 4px;
   width: calc((100% - 8px) / 4);
   border-radius: 999px;
-  background: radial-gradient(120% 100% at 50% 0%, rgba(255, 255, 255, 0.26), rgba(255, 255, 255, 0.08) 65%, rgba(75, 141, 248, 0.16));
+  background: radial-gradient(120% 100% at 50% 0%, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0.05) 65%, rgba(75, 141, 248, 0.12));
   border: 1px solid rgba(255, 255, 255, 0.28);
   box-shadow:
     inset 0 1px 1px rgba(255, 255, 255, 0.4),
@@ -1255,7 +1255,7 @@ h3 {
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
 }
 :root[data-theme='light'] .tabbar {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.82), rgba(242, 242, 247, 0.88));
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.46), rgba(242, 242, 247, 0.52));
   border-color: rgba(0, 0, 0, 0.08);
   box-shadow:
     0 12px 32px rgba(0, 0, 0, 0.14),
@@ -1263,16 +1263,16 @@ h3 {
     inset 0 -1px 0 rgba(0, 0, 0, 0.04);
 }
 :root[data-theme='light'] .tabbar.scrolling {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.44), rgba(242, 242, 247, 0.5));
-  border-color: rgba(255, 255, 255, 0.65);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(242, 242, 247, 0.26));
+  border-color: rgba(255, 255, 255, 0.6);
   box-shadow:
-    0 10px 26px rgba(0, 0, 0, 0.1),
-    inset 0 1px 1px rgba(255, 255, 255, 0.9),
+    0 10px 26px rgba(0, 0, 0, 0.08),
+    inset 0 1px 1px rgba(255, 255, 255, 0.85),
     inset 0 -1px 1px rgba(0, 0, 0, 0.04);
 }
 :root[data-theme='light'] .tabbar.scrolling .tabbar-lens {
-  background: radial-gradient(120% 100% at 50% 0%, rgba(255, 255, 255, 0.52), rgba(235, 238, 245, 0.25) 70%);
-  border-color: rgba(255, 255, 255, 0.72);
+  background: radial-gradient(120% 100% at 50% 0%, rgba(255, 255, 255, 0.3), rgba(235, 238, 245, 0.12) 70%);
+  border-color: rgba(255, 255, 255, 0.65);
 }
 :root[data-theme='light'] .tabbar-lens {
   background: radial-gradient(120% 100% at 50% 0%, rgba(255, 255, 255, 0.98), rgba(235, 238, 245, 0.78) 70%, rgba(0, 122, 255, 0.12));
