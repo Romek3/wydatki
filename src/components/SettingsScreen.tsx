@@ -338,6 +338,7 @@ function AdvancedManager() {
   const [restoreDefaults, setRestoreDefaults] = useState(true)
   const [includeCloud, setIncludeCloud] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [showDelete, setShowDelete] = useState(false)
 
   const hasStruct = selRules || selAccounts || selCategories
   const anythingSelected = selTx || selBudgets || selRecurring || selRules || selAccounts || selCategories
@@ -345,7 +346,7 @@ function AdvancedManager() {
   const s =
     lang === 'uk'
       ? {
-          title: '⚙️ Додаткові (Zaawansowane)',
+          title: '🗑️ Видалення даних',
           what: 'Що стерти',
           tx: 'Транзакції',
           allTime: 'Увесь час',
@@ -370,7 +371,7 @@ function AdvancedManager() {
         }
       : lang === 'pl'
         ? {
-            title: '⚙️ Zaawansowane',
+            title: '🗑️ Usuwanie danych',
             what: 'Co usunąć',
             tx: 'Transakcje',
             allTime: 'Cały okres',
@@ -394,7 +395,7 @@ function AdvancedManager() {
             err: (msg: string) => `Błąd usuwania: ${msg}`,
           }
         : {
-            title: '⚙️ Advanced',
+            title: '🗑️ Delete data',
             what: 'What to delete',
             tx: 'Transactions',
             allTime: 'All time',
@@ -461,101 +462,113 @@ function AdvancedManager() {
 
   return (
     <section className="card">
-      <h3>{s.title}</h3>
-      <p className="hint" style={{ marginBottom: 10 }}>
-        {s.what}:
-      </p>
+      <button
+        type="button"
+        className="day-header"
+        onClick={() => setShowDelete((v) => !v)}
+        style={{ width: '100%' }}
+      >
+        <span>{s.title}</span>
+        <span className="muted">{showDelete ? '▾' : '▸'}</span>
+      </button>
+      {showDelete && (
+        <div className="stack" style={{ marginTop: 10, gap: 0 }}>
+          <p className="hint" style={{ marginBottom: 10 }}>
+            {s.what}:
+          </p>
 
-      <label className="row gap center-v" style={{ marginBottom: 8 }}>
-        <input type="checkbox" checked={selTx} onChange={(e) => setSelTx(e.target.checked)} style={{ width: 'auto' }} />
-        <span>{s.tx}</span>
-      </label>
+          <label className="row gap center-v" style={{ marginBottom: 8 }}>
+            <input type="checkbox" checked={selTx} onChange={(e) => setSelTx(e.target.checked)} style={{ width: 'auto' }} />
+            <span>{s.tx}</span>
+          </label>
 
-      {selTx && (
-        <div style={{ marginLeft: 24, marginBottom: 12 }}>
-          <div className="segmented" style={{ marginBottom: txMode === 'period' ? 8 : 0 }}>
-            <button type="button" className={txMode === 'all' ? 'active' : ''} onClick={() => setTxMode('all')}>
-              {s.allTime}
-            </button>
-            <button type="button" className={txMode === 'period' ? 'active' : ''} onClick={() => setTxMode('period')}>
-              {s.period}
-            </button>
-          </div>
-          {txMode === 'period' && (
-            <div className="row gap">
-              <label className="field grow">
-                <span>{s.from}</span>
-                <input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
-              </label>
-              <label className="field grow">
-                <span>{s.to}</span>
-                <input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} />
-              </label>
+          {selTx && (
+            <div style={{ marginLeft: 24, marginBottom: 12 }}>
+              <div className="segmented" style={{ marginBottom: txMode === 'period' ? 8 : 0 }}>
+                <button type="button" className={txMode === 'all' ? 'active' : ''} onClick={() => setTxMode('all')}>
+                  {s.allTime}
+                </button>
+                <button type="button" className={txMode === 'period' ? 'active' : ''} onClick={() => setTxMode('period')}>
+                  {s.period}
+                </button>
+              </div>
+              {txMode === 'period' && (
+                <div className="row gap">
+                  <label className="field grow">
+                    <span>{s.from}</span>
+                    <input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
+                  </label>
+                  <label className="field grow">
+                    <span>{s.to}</span>
+                    <input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} />
+                  </label>
+                </div>
+              )}
             </div>
           )}
-        </div>
-      )}
 
-      <label className="row gap center-v" style={{ marginBottom: 8 }}>
-        <input type="checkbox" checked={selBudgets} onChange={(e) => setSelBudgets(e.target.checked)} style={{ width: 'auto' }} />
-        <span>{s.budgets}</span>
-      </label>
-      <label className="row gap center-v" style={{ marginBottom: 8 }}>
-        <input type="checkbox" checked={selRecurring} onChange={(e) => setSelRecurring(e.target.checked)} style={{ width: 'auto' }} />
-        <span>{s.recurring}</span>
-      </label>
-      <label className="row gap center-v" style={{ marginBottom: 8 }}>
-        <input type="checkbox" checked={selRules} onChange={(e) => setSelRules(e.target.checked)} style={{ width: 'auto' }} />
-        <span>{s.rules}</span>
-      </label>
-      <label className="row gap center-v" style={{ marginBottom: 8 }}>
-        <input type="checkbox" checked={selAccounts} onChange={(e) => setSelAccounts(e.target.checked)} style={{ width: 'auto' }} />
-        <span>{s.accounts}</span>
-      </label>
-      <label className="row gap center-v" style={{ marginBottom: 12 }}>
-        <input type="checkbox" checked={selCategories} onChange={(e) => setSelCategories(e.target.checked)} style={{ width: 'auto' }} />
-        <span>{s.categories}</span>
-      </label>
-
-      {hasStruct && (
-        <div style={{ marginLeft: 24, marginBottom: 12 }}>
-          <label className="row gap center-v">
-            <input
-              type="checkbox"
-              checked={restoreDefaults}
-              onChange={(e) => setRestoreDefaults(e.target.checked)}
-              style={{ width: 'auto' }}
-            />
-            <span>{s.restore}</span>
+          <label className="row gap center-v" style={{ marginBottom: 8 }}>
+            <input type="checkbox" checked={selBudgets} onChange={(e) => setSelBudgets(e.target.checked)} style={{ width: 'auto' }} />
+            <span>{s.budgets}</span>
           </label>
-          {!restoreDefaults && (
-            <p className="hint" style={{ marginTop: 4 }}>
-              {s.leaveEmptyHint}
-            </p>
+          <label className="row gap center-v" style={{ marginBottom: 8 }}>
+            <input type="checkbox" checked={selRecurring} onChange={(e) => setSelRecurring(e.target.checked)} style={{ width: 'auto' }} />
+            <span>{s.recurring}</span>
+          </label>
+          <label className="row gap center-v" style={{ marginBottom: 8 }}>
+            <input type="checkbox" checked={selRules} onChange={(e) => setSelRules(e.target.checked)} style={{ width: 'auto' }} />
+            <span>{s.rules}</span>
+          </label>
+          <label className="row gap center-v" style={{ marginBottom: 8 }}>
+            <input type="checkbox" checked={selAccounts} onChange={(e) => setSelAccounts(e.target.checked)} style={{ width: 'auto' }} />
+            <span>{s.accounts}</span>
+          </label>
+          <label className="row gap center-v" style={{ marginBottom: 12 }}>
+            <input type="checkbox" checked={selCategories} onChange={(e) => setSelCategories(e.target.checked)} style={{ width: 'auto' }} />
+            <span>{s.categories}</span>
+          </label>
+
+          {hasStruct && (
+            <div style={{ marginLeft: 24, marginBottom: 12 }}>
+              <label className="row gap center-v">
+                <input
+                  type="checkbox"
+                  checked={restoreDefaults}
+                  onChange={(e) => setRestoreDefaults(e.target.checked)}
+                  style={{ width: 'auto' }}
+                />
+                <span>{s.restore}</span>
+              </label>
+              {!restoreDefaults && (
+                <p className="hint" style={{ marginTop: 4 }}>
+                  {s.leaveEmptyHint}
+                </p>
+              )}
+            </div>
           )}
+
+          {isSignedIn && (
+            <div style={{ marginBottom: 14, paddingTop: 10, borderTop: '1px solid var(--border)' }}>
+              <label className="row gap center-v">
+                <input
+                  type="checkbox"
+                  checked={includeCloud}
+                  onChange={(e) => setIncludeCloud(e.target.checked)}
+                  style={{ width: 'auto' }}
+                />
+                <span>{s.cloud}</span>
+              </label>
+              <p className="hint" style={{ marginTop: 4 }}>
+                {s.cloudHint}
+              </p>
+            </div>
+          )}
+
+          <button className="btn danger" onClick={runClear} disabled={!anythingSelected || busy}>
+            {busy ? '…' : s.btn}
+          </button>
         </div>
       )}
-
-      {isSignedIn && (
-        <div style={{ marginBottom: 14, paddingTop: 10, borderTop: '1px solid var(--border)' }}>
-          <label className="row gap center-v">
-            <input
-              type="checkbox"
-              checked={includeCloud}
-              onChange={(e) => setIncludeCloud(e.target.checked)}
-              style={{ width: 'auto' }}
-            />
-            <span>{s.cloud}</span>
-          </label>
-          <p className="hint" style={{ marginTop: 4 }}>
-            {s.cloudHint}
-          </p>
-        </div>
-      )}
-
-      <button className="btn danger" onClick={runClear} disabled={!anythingSelected || busy}>
-        {busy ? '…' : s.btn}
-      </button>
     </section>
   )
 }
