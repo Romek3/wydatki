@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useI18n, type Lang } from '../lib/i18n'
 import { signOut, syncAvailable, syncNow, useSyncState } from '../lib/sync'
 
@@ -50,33 +51,46 @@ export function SyncCard() {
   const { lang, locale } = useI18n()
   const s = T[lang]
   const sync = useSyncState()
+  const [open, setOpen] = useState(false)
 
   const statusText = { off: '', idle: s.statusIdle, syncing: s.statusSyncing, error: s.statusError, offline: s.statusOffline }[sync.status]
 
   return (
     <section className="card">
-      <h3>{s.title}</h3>
-      {!syncAvailable ? (
-        <p className="hint">{s.noConfig}</p>
-      ) : (
-        <>
-          <p className="hint">
-            {s.loggedAs} <b>{sync.email}</b>
-          </p>
-          <p className="muted small">
-            {statusText}
-            {sync.lastSync ? ` · ${s.last}: ${new Date(sync.lastSync).toLocaleTimeString(locale)}` : ''}
-            {sync.error ? ` · ${sync.error}` : ''}
-          </p>
-          <div className="stack">
-            <button className="btn primary" onClick={syncNow} disabled={sync.status === 'syncing'}>
-              {s.syncNow}
-            </button>
-            <button className="btn" onClick={() => window.confirm(s.signOutConfirm) && void signOut(s.unsyncedConfirm)}>
-              {s.signOut}
-            </button>
-          </div>
-        </>
+      <button
+        type="button"
+        className="day-header"
+        onClick={() => setOpen((v) => !v)}
+        style={{ width: '100%' }}
+      >
+        <span>{s.title}</span>
+        <span className="muted">{open ? '▾' : '▸'}</span>
+      </button>
+      {open && (
+        <div className="stack" style={{ marginTop: 10 }}>
+          {!syncAvailable ? (
+            <p className="hint" style={{ margin: 0 }}>{s.noConfig}</p>
+          ) : (
+            <>
+              <p className="hint" style={{ margin: 0 }}>
+                {s.loggedAs} <b>{sync.email}</b>
+              </p>
+              <p className="muted small" style={{ margin: 0 }}>
+                {statusText}
+                {sync.lastSync ? ` · ${s.last}: ${new Date(sync.lastSync).toLocaleTimeString(locale)}` : ''}
+                {sync.error ? ` · ${sync.error}` : ''}
+              </p>
+              <div className="stack">
+                <button className="btn primary" onClick={syncNow} disabled={sync.status === 'syncing'}>
+                  {s.syncNow}
+                </button>
+                <button className="btn" onClick={() => window.confirm(s.signOutConfirm) && void signOut(s.unsyncedConfirm)}>
+                  {s.signOut}
+                </button>
+              </div>
+            </>
+          )}
+        </div>
       )}
     </section>
   )

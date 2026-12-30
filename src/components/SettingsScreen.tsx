@@ -584,6 +584,7 @@ export function SettingsScreen() {
   const [theme, setTheme] = useState<ThemeMode>(getThemeMode)
   const [persisted, setPersisted] = useState<boolean | null>(null)
   const [checkingUpdate, setCheckingUpdate] = useState(false)
+  const [showBackup, setShowBackup] = useState(false)
   const info = useLiveQuery(async () => ({ last: await getMeta<number>('lastBackup'), count: await db.transactions.count() }), [])
   const recurringCount = useLiveQuery(() => db.recurring.count(), []) ?? 0
 
@@ -638,28 +639,40 @@ export function SettingsScreen() {
 
   const backupCard = (
     <section className="card">
-      <h3>{t.settings.backup}</h3>
-      <p className="hint">{t.settings.backupHint}</p>
-      <p className="muted small">
-        {t.settings.backupMeta(info?.last ? new Date(info.last).toLocaleString(locale) : t.settings.never, info?.count ?? 0)}
-      </p>
-      <div className="stack">
-        <button className="btn primary" onClick={() => exportBackup().then((ok) => ok && toast(t.common.backupSaved)).catch((e) => window.alert(e.message))}>
-          {t.settings.saveBackup}
-        </button>
-        <button className="btn" onClick={() => fileRef.current?.click()}>
-          {t.settings.restoreFromFile}
-        </button>
-        <button className="btn" onClick={() => exportCSV().catch((e) => window.alert(e.message))}>
-          {t.settings.exportCsv}
-        </button>
-        <button className="btn" onClick={() => moneyOkRef.current?.click()}>
-          {t.moneyok.importBtn}
-        </button>
-        <button className="btn" onClick={() => exportMoneyOkCsv().then((ok) => ok && toast(t.moneyok.exportDone)).catch((e) => window.alert(e.message))}>
-          {t.moneyok.exportBtn}
-        </button>
-      </div>
+      <button
+        type="button"
+        className="day-header"
+        onClick={() => setShowBackup((v) => !v)}
+        style={{ width: '100%' }}
+      >
+        <span>{t.settings.backup}</span>
+        <span className="muted">{showBackup ? '▾' : '▸'}</span>
+      </button>
+      {showBackup && (
+        <div className="stack" style={{ marginTop: 10 }}>
+          <p className="hint" style={{ margin: 0 }}>{t.settings.backupHint}</p>
+          <p className="muted small" style={{ margin: 0 }}>
+            {t.settings.backupMeta(info?.last ? new Date(info.last).toLocaleString(locale) : t.settings.never, info?.count ?? 0)}
+          </p>
+          <div className="stack">
+            <button className="btn primary" onClick={() => exportBackup().then((ok) => ok && toast(t.common.backupSaved)).catch((e) => window.alert(e.message))}>
+              {t.settings.saveBackup}
+            </button>
+            <button className="btn" onClick={() => fileRef.current?.click()}>
+              {t.settings.restoreFromFile}
+            </button>
+            <button className="btn" onClick={() => exportCSV().catch((e) => window.alert(e.message))}>
+              {t.settings.exportCsv}
+            </button>
+            <button className="btn" onClick={() => moneyOkRef.current?.click()}>
+              {t.moneyok.importBtn}
+            </button>
+            <button className="btn" onClick={() => exportMoneyOkCsv().then((ok) => ok && toast(t.moneyok.exportDone)).catch((e) => window.alert(e.message))}>
+              {t.moneyok.exportBtn}
+            </button>
+          </div>
+        </div>
+      )}
       <input
         ref={moneyOkRef}
         type="file"
