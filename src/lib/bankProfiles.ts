@@ -1,6 +1,6 @@
 import { newId } from './format'
 
-export type ProfileDateFormat = 'YYYY-MM-DD' | 'DD.MM.YYYY' | 'DD-MM-YYYY' | 'DD/MM/YYYY'
+export type ProfileDateFormat = 'YYYY-MM-DD' | 'DD.MM.YYYY' | 'DD-MM-YYYY' | 'DD/MM/YYYY' | 'D MMM YYYY'
 
 export interface BankProfile {
   id: string
@@ -130,7 +130,7 @@ export function validateBankProfile(raw: unknown): { ok: true; profile: BankProf
     }
   }
 
-  const allowedDates: ProfileDateFormat[] = ['YYYY-MM-DD', 'DD.MM.YYYY', 'DD-MM-YYYY', 'DD/MM/YYYY']
+  const allowedDates: ProfileDateFormat[] = ['YYYY-MM-DD', 'DD.MM.YYYY', 'DD-MM-YYYY', 'DD/MM/YYYY', 'D MMM YYYY']
   const dateFormat = allowedDates.includes(obj.dateFormat as ProfileDateFormat)
     ? (obj.dateFormat as ProfileDateFormat)
     : 'DD.MM.YYYY'
@@ -173,8 +173,10 @@ function parseJsonLenient(text: string): unknown {
   try {
     return JSON.parse(text)
   } catch {
-    // AI models often emit single-escaped regex sequences like \d, \s, \., \[ inside JSON strings.
-    const repaired = text.replace(/\\(?!["\\/bfnrtu])/g, '\\\\')
+    // AI models often mix valid double escapes (\\d) and single escapes (\d, \s, \., \[) in the same JSON.
+    const repaired = text.replace(/\\\\|\\([^"\\/bfnrtu])/g, (m, ch: string | undefined) =>
+      ch ? `\\\\${ch}` : m,
+    )
     return JSON.parse(repaired)
   }
 }
@@ -191,21 +193,60 @@ export function extractJsonFromAiResponse(text: string): unknown {
   return parseJsonLenient(candidate)
 }
 
+const MONTH_MAP: Record<string, string> = {
+  sty: '01',
+  jan: '01',
+  lut: '02',
+  feb: '02',
+  mar: '03',
+  kwi: '04',
+  apr: '04',
+  maj: '05',
+  may: '05',
+  cze: '06',
+  jun: '06',
+  lip: '07',
+  jul: '07',
+  sie: '08',
+  aug: '08',
+  wrz: '09',
+  sep: '09',
+  paź: '10',
+  paz: '10',
+  oct: '10',
+  lis: '11',
+  nov: '11',
+  gru: '12',
+  dec: '12',
+}
+
+function parseNamedMonthDate(text: string): string | null {
+  const m = text.match(/\b(\d{1,2})\s+([a-zA-ZąćęłńóśźżĄĆĘŁŃÓŚŹŻ]{3})\s+(\d{4})\b/)
+  if (!m) return null
+  const mm = MONTH_MAP[m[2].toLowerCase()]
+  if (!mm) return null
+  const dd = m[1].padStart(2, '0')
+  return `${m[3]}-${mm}-${dd}`
+}
+
 function parseDateFromText(text: string, format: ProfileDateFormat): string | null {
+  if (format === 'D MMM YYYY') {
+    return parseNamedMonthDate(text)
+  }
   if (format === 'YYYY-MM-DD') {
     const m = text.match(/\b(\d{4})-(\d{2})-(\d{2})\b/)
-    return m ? `${m[1]}-${m[2]}-${m[3]}` : null
+    return m ? `${m[1]}-${m[2]}-${m[3]}` : parseNamedMonthDate(text)
   }
   if (format === 'DD.MM.YYYY') {
     const m = text.match(/\b(\d{2})\.(\d{2})\.(\d{4})\b/)
-    return m ? `${m[3]}-${m[2]}-${m[1]}` : null
+    return m ? `${m[3]}-${m[2]}-${m[1]}` : parseNamedMonthDate(text)
   }
   if (format === 'DD-MM-YYYY') {
     const m = text.match(/\b(\d{2})-(\d{2})-(\d{4})\b/)
-    return m ? `${m[3]}-${m[2]}-${m[1]}` : null
+    return m ? `${m[3]}-${m[2]}-${m[1]}` : parseNamedMonthDate(text)
   }
   const m = text.match(/\b(\d{2})\/(\d{2})\/(\d{4})\b/)
-  return m ? `${m[3]}-${m[2]}-${m[1]}` : null
+  return m ? `${m[3]}-${m[2]}-${m[1]}` : parseNamedMonthDate(text)
 }
 
 function parseAmountToGrosz(raw: string, decimalSeparator: ',' | '.'): { grosz: number; isNegative: boolean } | null {
@@ -363,7 +404,7 @@ export function buildAiParserPrompt(sampleText: string): string {
     '{',
     '  "name": "Short Bank Name (e.g. ING or Alior)",',
     '  "detectPattern": "regex matching unique header/domain text of this bank in the PDF",',
-    '  "dateFormat": "YYYY-MM-DD" | "DD.MM.YYYY" | "DD-MM-YYYY" | "DD/MM/YYYY",',
+    '  "dateFormat": "YYYY-MM-DD" | "DD.MM.YYYY" | "DD-MM-YYYY" | "DD/MM/YYYY" | "D MMM YYYY",',
     '  "txStartPattern": "regex matching the start of a single transaction line",',
     '  "amountPattern": "optional regex with capture group 1 for the transaction amount (avoid capturing running balance)",',
     '  "decimalSeparator": "," | ".",',
