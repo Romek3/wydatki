@@ -585,6 +585,8 @@ export function SettingsScreen() {
   const [persisted, setPersisted] = useState<boolean | null>(null)
   const [checkingUpdate, setCheckingUpdate] = useState(false)
   const [showBackup, setShowBackup] = useState(false)
+  const [showAppearance, setShowAppearance] = useState(false)
+  const [showLanguage, setShowLanguage] = useState(false)
   const info = useLiveQuery(async () => ({ last: await getMeta<number>('lastBackup'), count: await db.transactions.count() }), [])
   const recurringCount = useLiveQuery(() => db.recurring.count(), []) ?? 0
 
@@ -704,6 +706,70 @@ export function SettingsScreen() {
     </section>
   )
 
+  const appearanceCard = (
+    <section className="card">
+      <button
+        type="button"
+        className="day-header"
+        onClick={() => setShowAppearance((v) => !v)}
+        style={{ width: '100%' }}
+      >
+        <span>{t.settings.appearance}</span>
+        <span className="muted">{showAppearance ? '▾' : '▸'}</span>
+      </button>
+      {showAppearance && (
+        <div className="stack" style={{ marginTop: 10 }}>
+          <div className="segmented">
+            {(
+              [
+                ['auto', t.settings.themeAuto],
+                ['light', t.settings.themeLight],
+                ['dark', t.settings.themeDark],
+              ] as const
+            ).map(([id, label]) => (
+              <button key={id} className={theme === id ? 'active' : ''} onClick={() => changeTheme(id)}>
+                {label}
+              </button>
+            ))}
+          </div>
+          <p className="hint" style={{ margin: 0 }}>{t.settings.appearanceHint}</p>
+        </div>
+      )}
+    </section>
+  )
+
+  const languageCard = (
+    <section className="card">
+      <button
+        type="button"
+        className="day-header"
+        onClick={() => setShowLanguage((v) => !v)}
+        style={{ width: '100%' }}
+      >
+        <span>{t.settings.language}</span>
+        <span className="muted">{showLanguage ? '▾' : '▸'}</span>
+      </button>
+      {showLanguage && (
+        <div className="stack" style={{ marginTop: 10 }}>
+          <div className="segmented">
+            {(
+              [
+                ['pl', 'Polski'],
+                ['uk', 'Українська'],
+                ['en', 'English'],
+              ] as const satisfies readonly [Lang, string][]
+            ).map(([id, label]) => (
+              <button key={id} className={lang === id ? 'active' : ''} onClick={() => setLang(id)}>
+                {label}
+              </button>
+            ))}
+          </div>
+          <p className="hint" style={{ margin: 0 }}>{t.settings.languageHint}</p>
+        </div>
+      )}
+    </section>
+  )
+
   const swipeBack = useSwipeBack(section !== 'menu' ? () => setSection('menu') : undefined)
 
   if (
@@ -732,7 +798,11 @@ export function SettingsScreen() {
             {backupCard}
           </>
         ) : (
-          <AdvancedManager />
+          <>
+            {appearanceCard}
+            {languageCard}
+            <AdvancedManager />
+          </>
         )}
       </div>
     )
@@ -774,48 +844,12 @@ export function SettingsScreen() {
         </button>
         <button className="menu-item" onClick={() => setSection('advanced')}>
           <span className="menu-item-title">
-            {lang === 'uk' ? '⚙️ Додаткові' : lang === 'pl' ? '⚙️ Zaawansowane' : '⚙️ Advanced'}
+            {lang === 'uk' ? '⚙️ Налаштування застосунку' : lang === 'pl' ? '⚙️ Ustawienia aplikacji' : '⚙️ App settings'}
           </span>
           <span className="menu-item-right">
             <span className="menu-chev">›</span>
           </span>
         </button>
-      </section>
-
-      <section className="card">
-        <h3>{t.settings.appearance}</h3>
-        <div className="segmented">
-          {(
-            [
-              ['auto', t.settings.themeAuto],
-              ['light', t.settings.themeLight],
-              ['dark', t.settings.themeDark],
-            ] as const
-          ).map(([id, label]) => (
-            <button key={id} className={theme === id ? 'active' : ''} onClick={() => changeTheme(id)}>
-              {label}
-            </button>
-          ))}
-        </div>
-        <p className="hint">{t.settings.appearanceHint}</p>
-      </section>
-
-      <section className="card">
-        <h3>{t.settings.language}</h3>
-        <div className="segmented">
-          {(
-            [
-              ['pl', 'Polski'],
-              ['uk', 'Українська'],
-              ['en', 'English'],
-            ] as const satisfies readonly [Lang, string][]
-          ).map(([id, label]) => (
-            <button key={id} className={lang === id ? 'active' : ''} onClick={() => setLang(id)}>
-              {label}
-            </button>
-          ))}
-        </div>
-        <p className="hint">{t.settings.languageHint}</p>
       </section>
 
       <section className="card">
