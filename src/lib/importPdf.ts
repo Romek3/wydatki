@@ -81,13 +81,20 @@ export function sanitizeSensitiveText(input: string, customRules: MaskRule[] = [
   }
   // Email
   out = out.replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, '[EMAIL]')
-  // IBAN (PL + 26 cyfr / inne kraje 2 litery + 14..30 znaków)
-  out = out.replace(/\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){3,7}(?:\s?[A-Z0-9]{1,4})?\b/g, '[IBAN]')
-  // Polski NRB (26 cyfr ze spacjami lub bez)
-  out = out.replace(/\b\d{2}\s?\d{4}\s?\d{4}\s?\d{4}\s?\d{4}\s?\d{4}\s?\d{4}\b/g, '[IBAN]')
-  // Numery kart (16 cyfr lub maskowane **** 1234)
-  out = out.replace(/\b\d{4}[\s-]?[\d*]{4}[\s-]?[\d*]{4}[\s-]?\d{4}\b/g, '[KARTA]')
-  out = out.replace(/\*{2,}\s?\d{4}\b/g, '[KARTA]')
+  const last4 = (value: string) => value.replace(/[\s*-]/g, '').slice(-4)
+  // IBAN (PL + 26 cyfr / inne kraje 2 litery + 14..30 znaków) — залишаємо останні 4 знаки
+  out = out.replace(
+    /\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){3,7}(?:\s?[A-Z0-9]{1,4})?\b/g,
+    (m) => `[IBAN ****${last4(m)}]`,
+  )
+  // Polski NRB (26 cyfr ze spacjami lub bez) — залишаємо останні 4 цифри
+  out = out.replace(
+    /\b\d{2}\s?\d{4}\s?\d{4}\s?\d{4}\s?\d{4}\s?\d{4}\s?\d{4}\b/g,
+    (m) => `[IBAN ****${last4(m)}]`,
+  )
+  // Numery kart (16 cyfr lub maskowane **** 1234) — залишаємо останні 4 цифри
+  out = out.replace(/\b\d{4}[\s-]?[\d*]{4}[\s-]?[\d*]{4}[\s-]?\d{4}\b/g, (m) => `[KARTA ****${last4(m)}]`)
+  out = out.replace(/\*{2,}\s?(\d{4})\b/g, (_, d: string) => `[KARTA ****${d}]`)
   // PESEL / NIP / REGON z etykietą
   out = out.replace(/\b(PESEL|NIP|REGON)\s*[:#]?\s*[\d-]{9,13}\b/gi, '$1 [ID]')
   // Telefony (np. +48 123 456 789, +380...)
