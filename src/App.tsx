@@ -69,6 +69,7 @@ function AppContent() {
   const { t } = useI18n()
   const [tab, setTab] = useState<TabId>('add')
   const [barExpanded, setBarExpanded] = useState(false)
+  const [settingsKey, setSettingsKey] = useState(0)
   const [isScrolling, setIsScrolling] = useState(false)
   const reviewCount = useLiveQuery(() => db.transactions.where('status').equals('review').count(), []) ?? 0
 
@@ -208,7 +209,7 @@ function AppContent() {
         {tab === 'add' && <AddScreen />}
         {tab === 'budget' && <BudgetScreen />}
         {tab === 'shared' && <SharedScreen />}
-        {tab === 'settings' && <SettingsScreen />}
+        {tab === 'settings' && <SettingsScreen key={settingsKey} />}
       </main>
       <nav
         ref={barRef}
@@ -227,7 +228,7 @@ function AppContent() {
             }}
             style={{ '--tab-color': item.color } as CSSProperties}
             className={activeIdx === idx ? 'active' : ''}
-            onClick={() => setTab(item.id)}
+            onClick={() => { if (item.id === 'settings' && tab === 'settings') setSettingsKey((k) => k + 1); setTab(item.id) }}
           >
             <span className="tab-icon-wrap">
               <span className="tab-icon">{item.icon}</span>
