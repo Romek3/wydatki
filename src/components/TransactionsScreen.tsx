@@ -10,6 +10,7 @@ import { SwipeRow } from './SwipeRow'
 import { useToast } from './Toast'
 import { TransactionEditor } from './TransactionEditor'
 import { TransactionRow } from './TransactionRow'
+import { SWIPE_ICONS, TxDateSheet } from './TxDateSheet'
 import { MonthSwitcher } from './ui'
 
 export function TransactionsScreen({ initialKind = 'all', onBack }: { initialKind?: 'all' | Kind; onBack?: () => void } = {}) {
@@ -26,6 +27,7 @@ export function TransactionsScreen({ initialKind = 'all', onBack }: { initialKin
   const [curFilter, setCurFilter] = useState<'all' | Currency>('all')
   const [splitFilter, setSplitFilter] = useState<'all' | 'shared' | 'half' | 'full' | 'personal'>('all')
   const [editing, setEditing] = useState<Transaction | null>(null)
+  const [dating, setDating] = useState<Transaction | null>(null)
 
   const activeFilterCount =
     (kindFilter !== 'all' ? 1 : 0) +
@@ -288,15 +290,33 @@ export function TransactionsScreen({ initialKind = 'all', onBack }: { initialKin
             {list.map((tx) => (
               <SwipeRow
                 key={tx.id}
-                reveal
                 className="swipe-tx-wrap"
-                rightLabel={t.common.edit}
-                onSwipeRight={() => setEditing(tx)}
-                leftLabel={t.common.delete}
-                onSwipeLeft={async () => {
-                  await db.transactions.delete(tx.id)
-                  toast(t.tx.deleted, { label: t.common.undo, run: () => db.transactions.add(tx) })
-                }}
+                actions={[
+                  {
+                    key: 'edit',
+                    label: t.common.edit,
+                    icon: SWIPE_ICONS.edit,
+                    tone: 'edit',
+                    onClick: () => setEditing(tx),
+                  },
+                  {
+                    key: 'date',
+                    label: t.common.date,
+                    icon: SWIPE_ICONS.date,
+                    tone: 'date',
+                    onClick: () => setDating(tx),
+                  },
+                  {
+                    key: 'delete',
+                    label: t.common.delete,
+                    icon: SWIPE_ICONS.delete,
+                    tone: 'delete',
+                    onClick: async () => {
+                      await db.transactions.delete(tx.id)
+                      toast(t.tx.deleted, { label: t.common.undo, run: () => db.transactions.add(tx) })
+                    },
+                  },
+                ]}
               >
                 <TransactionRow tx={tx} onClick={() => setEditing(tx)} />
               </SwipeRow>
@@ -306,6 +326,7 @@ export function TransactionsScreen({ initialKind = 'all', onBack }: { initialKin
       })}
 
       {editing && <TransactionEditor tx={editing} onClose={() => setEditing(null)} />}
+      {dating && <TxDateSheet tx={dating} onClose={() => setDating(null)} />}
     </div>
   )
 }

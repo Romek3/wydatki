@@ -6,10 +6,12 @@ import { useCategories, type CategoryNode } from '../lib/categories'
 import { CURRENCY_SYMBOLS, formatMoney, formatPlain, hasMathOp, newId, parseAmount, todayISO } from '../lib/format'
 import { useI18n } from '../lib/i18n'
 import { ImportScreen } from './ImportScreen'
+import { SwipeRow } from './SwipeRow'
 import { useToast } from './Toast'
 import { TransactionEditor } from './TransactionEditor'
 import { TransactionRow } from './TransactionRow'
 import { TransactionsScreen } from './TransactionsScreen'
+import { SWIPE_ICONS, TxDateSheet } from './TxDateSheet'
 import { CatIcon, Sheet } from './ui'
 
 export function AddScreen() {
@@ -29,6 +31,7 @@ export function AddScreen() {
   const [accountsOpen, setAccountsOpen] = useState(false)
   const [shake, setShake] = useState(false)
   const [editing, setEditing] = useState<Transaction | null>(null)
+  const [dating, setDating] = useState<Transaction | null>(null)
   const [showHistory, setShowHistory] = useState(false)
   const [showImport, setShowImport] = useState(false)
   const amountRef = useRef<HTMLInputElement>(null)
@@ -418,7 +421,38 @@ export function AddScreen() {
       <section className="card">
         <h3>{recentTitle}</h3>
         {recent.map((tx) => (
-          <TransactionRow key={tx.id} tx={tx} showDate onClick={() => setEditing(tx)} />
+          <SwipeRow
+            key={tx.id}
+            className="swipe-tx-wrap"
+            actions={[
+              {
+                key: 'edit',
+                label: t.common.edit,
+                icon: SWIPE_ICONS.edit,
+                tone: 'edit',
+                onClick: () => setEditing(tx),
+              },
+              {
+                key: 'date',
+                label: t.common.date,
+                icon: SWIPE_ICONS.date,
+                tone: 'date',
+                onClick: () => setDating(tx),
+              },
+              {
+                key: 'delete',
+                label: t.common.delete,
+                icon: SWIPE_ICONS.delete,
+                tone: 'delete',
+                onClick: async () => {
+                  await db.transactions.delete(tx.id)
+                  toast(t.tx.deleted, { label: t.common.undo, run: () => db.transactions.add(tx) })
+                },
+              },
+            ]}
+          >
+            <TransactionRow tx={tx} showDate onClick={() => setEditing(tx)} />
+          </SwipeRow>
         ))}
         <button
           type="button"
@@ -470,6 +504,7 @@ export function AddScreen() {
         </Sheet>
       )}
       {editing && <TransactionEditor tx={editing} onClose={() => setEditing(null)} />}
+      {dating && <TxDateSheet tx={dating} onClose={() => setDating(null)} />}
         </>
       )}
     </div>

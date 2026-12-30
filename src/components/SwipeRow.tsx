@@ -1,5 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode, type TouchEvent } from 'react'
 
+export interface SwipeAction {
+  key: string
+  label: string
+  icon?: ReactNode
+  tone: 'edit' | 'date' | 'delete'
+  onClick: () => void
+}
+
 interface Props {
   onSwipeLeft?: () => void
   onSwipeRight?: () => void
@@ -8,6 +16,8 @@ interface Props {
   rightDisabled?: boolean
   /** Tryb iOS: swipe odsłania klikalny przycisk akcji zamiast uruchamiać ją od razu. */
   reveal?: boolean
+  /** Список кнопок, які плавно відкриваються при свайпі вліво (режим iOS). */
+  actions?: SwipeAction[]
   className?: string
   children: ReactNode
 }
@@ -15,7 +25,9 @@ interface Props {
 const THRESHOLD = 85
 const REVEAL_WIDTH = 88
 const REVEAL_OFFSET = 104
-const REVEAL_OPEN_AT = 42
+const ACTION_BTN_W = 46
+const ACTION_GAP = 6
+const ACTION_PAD = 8
 
 let closeCurrentlyOpen: (() => void) | null = null
 
@@ -26,9 +38,17 @@ export function SwipeRow({
   rightLabel,
   rightDisabled,
   reveal = false,
+  actions,
   className = '',
   children,
 }: Props) {
+  const hasActions = !!actions && actions.length > 0
+  const isReveal = reveal || hasActions
+  const actionsOffset = hasActions
+    ? actions.length * ACTION_BTN_W + (actions.length - 1) * ACTION_GAP + ACTION_PAD * 2
+    : REVEAL_OFFSET
+  const openAt = hasActions ? Math.min(54, actionsOffset * 0.34) : 42
+
   const [dx, setDx] = useState(0)
   const [dragging, setDragging] = useState(false)
   const state = useRef<{ x: number; y: number; startDx: number; lock: 'h' | 'v' | null; active: boolean }>({
@@ -86,10 +106,10 @@ export function SwipeRow({
     const deltaY = t.clientY - st.y
 
     if (!st.lock) {
-      if (Math.abs(deltaX) < 10 && Math.abs(deltaY) < 10) return
+      if (Math.abs(deltaX) < 8 && Math.abs(deltaY) < 8) return
       st.lock = Math.abs(deltaX) >= Math.abs(deltaY) ? 'h' : 'v'
       if (st.lock === 'h') {
-        if (reveal && closeCurrentlyOpen && closeCurrentlyOpen !== closeSelfRef.current) {
+        if (isReveal && closeCurrentlyOpen && closeCurrentlyOpen !== closeSelfRef.current) {
           closeCurrentlyOpen()
           closeCurrentlyOpen = closeSelfRef.current
         }
@@ -101,10 +121,24 @@ export function SwipeRow({
     e.stopPropagation()
 
     let next = st.startDx + deltaX
-    const maxOffset = reveal ? REVEAL_OFFSET + 16 : 135
-    if (next > 0 && (!onSwipeRight || rightDisabled)) next = next * 0.28
-    if (next < 0 && !onSwipeLeft) next = next * 0.28
-    setDx(Math.max(-maxOffset, Math.min(maxOffset, next)))
+    const canLeft = hasActions || !!onSwipeLeft
+    const canRight = !hasActions && !!onSwipeRight && !rightDisabled
+    const maxLeft = isReveal ? actionsOffset + 18 : 135
+    const maxRight = isReveal ? REVEAL_OFFSET + 16 : 135
+
+    if (next > 0 && !canRight) {
+      next = next * 0.22
+    } else if (next > maxRight) {
+      next = maxRight + (next - maxRight) * 0.22
+    }
+
+    if (next < 0 && !canLeft) {
+      next = next * 0.22
+    } else if (next < -maxLeft) {
+      next = -maxLeft + (next + maxLeft) * 0.22
+    }
+
+    setDx(next)
   }
 
   const onTouchEnd = () => {
@@ -112,14 +146,20 @@ export function SwipeRow({
     st.active = false
     setDragging(false)
     if (st.lock !== 'h') {
-      if (!reveal) setDx(0)
+      if (!isReveal) setDx(0)
+      return
+    }
+
+    if (hasActions) {
+      if (dx <= -openAt) openTo(-actionsOffset)
+      else close()
       return
     }
 
     if (reveal) {
-      if (dx >= REVEAL_OPEN_AT && onSwipeRight && !rightDisabled) {
+      if (dx >= openAt && onSwipeRight && !rightDisabled) {
         openTo(REVEAL_OFFSET)
-      } else if (dx <= -REVEAL_OPEN_AT && onSwipeLeft) {
+      } else if (dx <= -openAt && onSwipeLeft) {
         openTo(-REVEAL_OFFSET)
       } else {
         close()
@@ -140,6 +180,13 @@ export function SwipeRow({
 
   const readyRight = dx >= THRESHOLD && !rightDisabled
   const readyLeft = dx <= -THRESHOLD
+  const progress = hasActions ? Math.max(0, Math.min(1, -dx / actionsOffset)) : 0
+  const contentTransition = dragging
+    ? 'none'
+    : 'transform 0.3s cubic-bezier(0.22, 1, 0.36, 1)'
+  const actionTransition = dragging
+    ? 'none'
+    : 'transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease'
 
   return (
     <div
@@ -149,7 +196,46 @@ export function SwipeRow({
       onTouchEnd={onTouchEnd}
       onTouchCancel={onTouchEnd}
     >
-      {reveal ? (
+      {hasActions ? (
+        <div
+          className="swipe-bg reveal swipe-actions-bg"
+          style={{
+            padding: `4px ${ACTION_PAD}px`,
+            pointerEvents: dx <= -24 ? 'auto' : 'none',
+          }}
+        >
+          <span />
+          <div className="swipe-actions-group" style={{ gap: ACTION_GAP }}>
+            {actions.map((action, idx) => {
+              const step = idx / Math.max(1, actions.length)
+              const local = Math.max(0, Math.min(1, (progress - step * 0.28) / (1 - step * 0.28)))
+              const scale = 0.72 + local * 0.28
+              const shiftX = (1 - local) * 18
+              return (
+                <button
+                  key={action.key}
+                  type="button"
+                  aria-label={action.label}
+                  className={`swipe-action-btn icon-only ${action.tone}`}
+                  style={{
+                    width: ACTION_BTN_W,
+                    opacity: local,
+                    transform: `translateX(${shiftX}px) scale(${scale})`,
+                    transition: actionTransition,
+                  }}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    close()
+                    action.onClick()
+                  }}
+                >
+                  {action.icon ?? action.label}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      ) : reveal ? (
         dx !== 0 && (
           <div className={`swipe-bg reveal ${dx > 0 ? 'right' : 'left'}`}>
             {dx > 0 && onSwipeRight && !rightDisabled ? (
@@ -198,10 +284,10 @@ export function SwipeRow({
         className="swipe-content"
         style={{
           transform: dx !== 0 ? `translateX(${dx}px)` : undefined,
-          transition: dragging ? 'none' : 'transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)',
+          transition: contentTransition,
         }}
         onClickCapture={(e) => {
-          if (reveal && Math.abs(dx) > 10) {
+          if (isReveal && Math.abs(dx) > 10) {
             e.stopPropagation()
             e.preventDefault()
             close()
