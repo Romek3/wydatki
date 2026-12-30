@@ -9,9 +9,10 @@ import { CatIcon, Sheet } from './ui'
 const PERIODS = [1, 3, 6, 12] as const
 type Period = (typeof PERIODS)[number]
 
-export function StatsSheet({ baseMonth, onClose }: { baseMonth: string; onClose: () => void }) {
+export function StatsSheet({ baseMonth, initialKind = 'expense', onClose }: { baseMonth: string; initialKind?: 'expense' | 'income'; onClose: () => void }) {
   const { lang } = useI18n()
   const { byId } = useCategories()
+  const [kind, setKind] = useState<'expense' | 'income'>(initialKind)
   const [period, setPeriod] = useState<Period>(1)
   const [currency, setCurrency] = useState<Currency>('PLN')
 
@@ -31,12 +32,12 @@ export function StatsSheet({ baseMonth, onClose }: { baseMonth: string; onClose:
   const [, prevTo] = monthRange(prevEndMonth)
 
   const txs = useLiveQuery(
-    () => db.transactions.where('date').between(from, to, true, true).filter((t) => t.status === 'ok' && t.kind === 'expense').toArray(),
-    [from, to],
+    () => db.transactions.where('date').between(from, to, true, true).filter((t) => t.status === 'ok' && t.kind === kind).toArray(),
+    [from, to, kind],
   )
   const prevTxs = useLiveQuery(
-    () => db.transactions.where('date').between(prevFrom, prevTo, true, true).filter((t) => t.status === 'ok' && t.kind === 'expense').toArray(),
-    [prevFrom, prevTo],
+    () => db.transactions.where('date').between(prevFrom, prevTo, true, true).filter((t) => t.status === 'ok' && t.kind === kind).toArray(),
+    [prevFrom, prevTo, kind],
   )
 
   const currencies = useMemo(() => {
@@ -117,11 +118,50 @@ export function StatsSheet({ baseMonth, onClose }: { baseMonth: string; onClose:
     return { ...s, dash, offset }
   })
 
+  const isIncome = kind === 'income'
+  const deltaClass = (d: number) => {
+    if (d === 0) return 'muted'
+    const good = isIncome ? d > 0 : d < 0
+    return good ? 'income' : 'expense'
+  }
+
   const labels = {
-    title: lang === 'uk' ? '📊 Статистика витрат' : lang === 'pl' ? '📊 Statystyki wydatków' : '📊 Expense stats',
-    empty: lang === 'uk' ? 'Немає витрат за цей період.' : lang === 'pl' ? 'Brak wydatków w tym okresie.' : 'No expenses for this period.',
+    title: isIncome
+      ? lang === 'uk'
+        ? '📊 Статистика доходів'
+        : lang === 'pl'
+          ? '📊 Statystyki przychodów'
+          : '📊 Income stats'
+      : lang === 'uk'
+        ? '📊 Статистика витрат'
+        : lang === 'pl'
+          ? '📊 Statystyki wydatków'
+          : '📊 Expense stats',
+    expenses: lang === 'uk' ? 'Витрати' : lang === 'pl' ? 'Wydatki' : 'Expenses',
+    income: lang === 'uk' ? 'Доходи' : lang === 'pl' ? 'Przychody' : 'Income',
+    empty: isIncome
+      ? lang === 'uk'
+        ? 'Немає доходів за цей період.'
+        : lang === 'pl'
+          ? 'Brak przychodów w tym okresie.'
+          : 'No income for this period.'
+      : lang === 'uk'
+        ? 'Немає витрат за цей період.'
+        : lang === 'pl'
+          ? 'Brak wydatków w tym okresie.'
+          : 'No expenses for this period.',
     trend: lang === 'uk' ? 'По місяцях' : lang === 'pl' ? 'Według miesięcy' : 'By month',
-    top5: lang === 'uk' ? 'Топ-5 витрат' : lang === 'pl' ? 'Top 5 wydatków' : 'Top 5 expenses',
+    top5: isIncome
+      ? lang === 'uk'
+        ? 'Топ-5 доходів'
+        : lang === 'pl'
+          ? 'Top 5 przychodów'
+          : 'Top 5 income'
+      : lang === 'uk'
+        ? 'Топ-5 витрат'
+        : lang === 'pl'
+          ? 'Top 5 wydatków'
+          : 'Top 5 expenses',
     vsPrev: lang === 'uk' ? 'до попереднього періоду' : lang === 'pl' ? 'vs poprzedni okres' : 'vs previous period',
     periodLabel: (p: Period) =>
       p === 12
@@ -138,6 +178,15 @@ export function StatsSheet({ baseMonth, onClose }: { baseMonth: string; onClose:
 
   return (
     <Sheet title={labels.title} onClose={onClose}>
+      <div className="segmented" style={{ marginBottom: 10 }}>
+        <button type="button" className={kind === 'expense' ? 'active' : ''} onClick={() => setKind('expense')}>
+          {labels.expenses}
+        </button>
+        <button type="button" className={kind === 'income' ? 'active' : ''} onClick={() => setKind('income')}>
+          {labels.income}
+        </button>
+      </div>
+
       <div className="segmented" style={{ marginBottom: 10 }}>
         {PERIODS.map((p) => (
           <button key={p} type="button" className={period === p ? 'active' : ''} onClick={() => setPeriod(p)}>
@@ -186,7 +235,7 @@ export function StatsSheet({ baseMonth, onClose }: { baseMonth: string; onClose:
 
           {totalDelta !== undefined && totalDeltaPct !== undefined && (
             <div className="hint" style={{ textAlign: 'center', marginTop: -4, marginBottom: 10 }}>
-              <span className={totalDelta > 0 ? 'expense' : totalDelta < 0 ? 'income' : 'muted'}>
+              <span className={deltaClass(totalDelta)}>
                 {totalDelta > 0 ? '+' : '−'}
                 {formatMoney(Math.abs(totalDelta), activeCurrency)} ({totalDelta > 0 ? '+' : ''}
                 {totalDeltaPct.toFixed(0)}%)
@@ -205,7 +254,7 @@ export function StatsSheet({ baseMonth, onClose }: { baseMonth: string; onClose:
                     <span className="stats-item-amt">
                       {formatMoney(s.amount, activeCurrency)} <span className="muted">({s.pct.toFixed(0)}%)</span>
                       {s.delta !== undefined && s.deltaPct !== undefined && s.delta !== 0 && (
-                        <span className={s.delta > 0 ? 'expense' : 'income'} style={{ marginLeft: 6, fontSize: 12 }}>
+                        <span className={deltaClass(s.delta)} style={{ marginLeft: 6, fontSize: 12 }}>
                           {s.delta > 0 ? '+' : ''}
                           {s.deltaPct.toFixed(0)}%
                         </span>
@@ -236,7 +285,10 @@ export function StatsSheet({ baseMonth, onClose }: { baseMonth: string; onClose:
                         {formatDay(tx.date, lang)}
                       </div>
                     </div>
-                    <strong className="expense">−{formatMoney(tx.amount, activeCurrency)}</strong>
+                    <strong className={isIncome ? 'income' : 'expense'}>
+                      {isIncome ? '+' : '−'}
+                      {formatMoney(tx.amount, activeCurrency)}
+                    </strong>
                   </div>
                 )
               })}
