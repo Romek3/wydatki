@@ -801,7 +801,7 @@ export function ImportScreen() {
             style={{
               width: '100%',
               fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
-              fontSize: 12,
+              fontSize: 16,
               lineHeight: 1.4,
               marginBottom: 12,
               resize: 'vertical',
@@ -917,7 +917,7 @@ export function ImportScreen() {
             style={{
               width: '100%',
               fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
-              fontSize: 12,
+              fontSize: 16,
               lineHeight: 1.4,
               marginBottom: 10,
               resize: 'vertical',
