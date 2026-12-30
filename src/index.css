@@ -190,16 +190,17 @@ h3 {
     transform 0.28s cubic-bezier(0.22, 1.35, 0.36, 1),
     box-shadow 0.25s;
 }
+.tabbar.expanded,
 .tabbar.pressed,
 .tabbar.scrubbing {
-  width: min(calc(100% - 20px), 540px);
+  width: min(calc(100% - 28px), 480px);
   padding: 5px;
-  transform: translateX(-50%) scale(1.035);
+  transform: translateX(-50%);
   backdrop-filter: blur(36px) saturate(220%);
   -webkit-backdrop-filter: blur(36px) saturate(220%);
   box-shadow:
-    0 18px 42px rgba(0, 0, 0, 0.62),
-    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    0 14px 36px rgba(0, 0, 0, 0.58),
+    inset 0 1px 0 rgba(255, 255, 255, 0.32),
     inset 0 -1px 0 rgba(0, 0, 0, 0.35);
 }
 .tabbar-lens {
@@ -218,6 +219,7 @@ h3 {
   will-change: transform;
   transition: transform 0.38s cubic-bezier(0.22, 1.35, 0.36, 1);
 }
+.tabbar.expanded .tabbar-lens,
 .tabbar.pressed .tabbar-lens,
 .tabbar.scrubbing .tabbar-lens {
   top: 5px;
@@ -263,6 +265,7 @@ h3 {
     transform 0.28s cubic-bezier(0.22, 1.25, 0.36, 1),
     color 0.18s;
 }
+.tabbar.expanded button,
 .tabbar.pressed button,
 .tabbar.scrubbing button {
   height: calc(var(--tabbar-h) - 8px);
@@ -279,6 +282,7 @@ h3 {
   line-height: 1.1;
   transition: opacity 0.18s ease, max-height 0.26s ease;
 }
+.tabbar.expanded button > span:last-child,
 .tabbar.pressed button > span:last-child,
 .tabbar.scrubbing button > span:last-child {
   opacity: 1;
@@ -290,11 +294,11 @@ h3 {
   font-weight: 600;
 }
 .tabbar button.pressed-btn {
-  transform: scale(1.16) translateY(-2px);
+  transform: scale(1.06) translateY(-1px);
 }
 .tabbar:not(.scrubbing) button.active .tab-icon,
 .tabbar button.lens-hot .tab-icon {
-  transform: scale(1.1);
+  transform: scale(1.05);
   filter: drop-shadow(0 0 8px color-mix(in srgb, var(--tab-color) 55%, transparent));
 }
 .tab-icon {
@@ -309,6 +313,7 @@ h3 {
   display: block;
   transition: width 0.26s ease, height 0.26s ease;
 }
+.tabbar.expanded .tab-icon svg,
 .tabbar.pressed .tab-icon svg,
 .tabbar.scrubbing .tab-icon svg {
   width: 22px;

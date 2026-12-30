@@ -68,12 +68,36 @@ type TabId = TabDef['id']
 function AppContent() {
   const { t } = useI18n()
   const [tab, setTab] = useState<TabId>('add')
+  const [barExpanded, setBarExpanded] = useState(false)
   const reviewCount = useLiveQuery(() => db.transactions.where('status').equals('review').count(), []) ?? 0
 
   const barRef = useRef<HTMLElement>(null)
   const lensRef = useRef<HTMLDivElement>(null)
   const btnRefs = useRef<(HTMLButtonElement | null)[]>([])
   const dragRef = useRef<{ active: boolean; startX: number; pos: number; prevX: number } | null>(null)
+  const collapseTimerRef = useRef<number | undefined>(undefined)
+
+  const expandBar = () => {
+    setBarExpanded(true)
+    window.clearTimeout(collapseTimerRef.current)
+    collapseTimerRef.current = window.setTimeout(() => setBarExpanded(false), 3000)
+  }
+
+  const collapseBar = () => {
+    window.clearTimeout(collapseTimerRef.current)
+    setBarExpanded(false)
+  }
+
+  useEffect(() => {
+    const onScroll = () => {
+      if (collapseTimerRef.current !== undefined) collapseBar()
+    }
+    window.addEventListener('scroll', onScroll, { passive: true, capture: true })
+    return () => {
+      window.removeEventListener('scroll', onScroll, { capture: true })
+      window.clearTimeout(collapseTimerRef.current)
+    }
+  }, [])
 
   useEffect(() => {
     const run = async () => {
@@ -131,6 +155,7 @@ function AppContent() {
 
   const onBarPointerDown = (e: PointerEvent) => {
     if (e.button !== 0 && e.pointerType === 'mouse') return
+    expandBar()
     const pos = posFromX(e.clientX)
     const pressedIdx = Math.round(pos)
     barRef.current?.classList.add('pressed')
@@ -157,6 +182,7 @@ function AppContent() {
 
   const onBarPointerUp = (e: PointerEvent) => {
     clearPressed()
+    expandBar()
     const d = dragRef.current
     if (!d) return
     dragRef.current = null
@@ -180,7 +206,7 @@ function AppContent() {
       </main>
       <nav
         ref={barRef}
-        className="tabbar"
+        className={`tabbar${barExpanded ? ' expanded' : ''}`}
         onPointerDown={onBarPointerDown}
         onPointerMove={onBarPointerMove}
         onPointerUp={onBarPointerUp}
