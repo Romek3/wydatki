@@ -438,6 +438,7 @@ export function buildAiParserPrompt(sampleText: string): string {
     '- Prefer matching the transaction amount (not the ending balance column).',
     '- If the sample shows signed amounts (e.g. "-12,34" vs "12,34"), use "amountMode": "signed".',
     '- Keep "startAfterPattern" short and flexible (it matches the whole merged PDF line, not a single column); omit it if not clearly needed.',
+    '- Do NOT set "stopAtPattern" to a repeating page footer (e.g. bank hotline, address, legal text, page number), because that stops parsing before page 2+. Put repeating footers in "ignoreLinePattern" instead.',
     '- Return strictly JSON.',
     '',
     'Anonymized PDF sample:',
