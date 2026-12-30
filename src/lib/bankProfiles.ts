@@ -297,7 +297,7 @@ export function parseLinesWithProfile(pages: ProfileParsedLine[][], profile: Ban
   const stopAtRe = safeRegex(profile.stopAtPattern)
   const debitRe = safeRegex(profile.debitPattern)
   const creditRe = safeRegex(profile.creditPattern)
-  const customAmountRe = safeRegex(profile.amountPattern, 'i')
+  const customAmountRe = safeRegex(profile.amountPattern, 'im')
 
   const blocks: string[][] = []
   let current: string[] | null = null
@@ -347,7 +347,8 @@ export function parseLinesWithProfile(pages: ProfileParsedLine[][], profile: Ban
 
     let amountMatch: string | null = null
     if (customAmountRe) {
-      const m = joined.match(customAmountRe)
+      // Check the transaction header line first so anchors like ^ / $ match cleanly on multi-line blocks.
+      const m = block[0].match(customAmountRe) ?? joined.match(customAmountRe)
       if (m) amountMatch = m[1] ?? m[0]
     } else {
       const re = profile.decimalSeparator === ',' ? DEFAULT_COMMA_AMOUNT_RE : DEFAULT_DOT_AMOUNT_RE
