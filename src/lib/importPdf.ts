@@ -449,28 +449,30 @@ export async function importPdfFile(file: File, paidBy: 'me' | 'partner' = 'me')
   const pages = await extractPages(file)
   const fullText = pages.flat().map((l) => l.text).join('\n')
 
+  const customProfiles = getBankProfiles()
+  const matchedProfile = customProfiles.find((p) => {
+    try {
+      return new RegExp(p.detectPattern, 'i').test(fullText)
+    } catch {
+      return false
+    }
+  })
+
+  const headerText = (pages[0] ?? []).slice(0, 15).map((l) => l.text).join('\n')
+
   let bank: string
   let parsed: ParsedTx[]
-  if (/bankmillennium\.pl|WYCIĄG ŁĄCZONY/i.test(fullText)) {
+  if (matchedProfile) {
+    bank = matchedProfile.name
+    parsed = parseLinesWithProfile(pages, matchedProfile)
+  } else if (/bankmillennium\.pl|WYCIĄG ŁĄCZONY/i.test(fullText)) {
     bank = 'Millennium'
     parsed = parseMillennium(pages)
-  } else if (/TRADE REPUBLIC|traderepublic\.pl/i.test(fullText)) {
+  } else if (/traderepublic\.pl|TRADE REPUBLIC BANK/i.test(fullText) || /TRADE REPUBLIC/i.test(headerText)) {
     bank = 'Trade Republic'
     parsed = parseTradeRepublic(pages)
   } else {
-    const customProfiles = getBankProfiles()
-    const matchedProfile = customProfiles.find((p) => {
-      try {
-        return new RegExp(p.detectPattern, 'i').test(fullText)
-      } catch {
-        return false
-      }
-    })
-    if (!matchedProfile) {
-      throw new Error(t.import.unknownFormat(file.name))
-    }
-    bank = matchedProfile.name
-    parsed = parseLinesWithProfile(pages, matchedProfile)
+    throw new Error(t.import.unknownFormat(file.name))
   }
 
   if (parsed.length === 0) {
