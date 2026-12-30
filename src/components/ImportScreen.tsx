@@ -76,6 +76,7 @@ export function ImportScreen() {
   const [busy, setBusy] = useState(false)
   const [sampleBusy, setSampleBusy] = useState(false)
   const [showSample, setShowSample] = useState(false)
+  const [showMaskRules, setShowMaskRules] = useState(false)
   const [showProfiles, setShowProfiles] = useState(false)
   const [showAiSettings, setShowAiSettings] = useState(false)
   const [maskRules, setMaskRules] = useState<MaskRule[]>(() => getMaskRules())
@@ -561,21 +562,40 @@ export function ImportScreen() {
 
             {maskRules.length > 0 && (
               <div className="stack" style={{ gap: 6 }}>
-                {maskRules.map((r) => (
-                  <div key={r.id} className="row gap center-v rule-row">
-                    <div className="grow small">
-                      <strong>{r.find}</strong> → <span className="muted">{r.replace || '[***]'}</span>
-                    </div>
-                    <button
-                      type="button"
-                      className="icon-btn small"
-                      onClick={() => removeMaskRule(r.id)}
-                      aria-label={t.common.delete}
-                    >
-                      ✕
-                    </button>
+                <button
+                  type="button"
+                  className="day-header"
+                  onClick={() => setShowMaskRules((s) => !s)}
+                  style={{ width: '100%', padding: '4px 0' }}
+                >
+                  <span className="small">
+                    {lang === 'uk'
+                      ? `📝 Збережені фрази (${maskRules.length})`
+                      : lang === 'pl'
+                        ? `📝 Zapisane frazy (${maskRules.length})`
+                        : `📝 Saved phrases (${maskRules.length})`}
+                  </span>
+                  <span className="muted">{showMaskRules ? '▾' : '▸'}</span>
+                </button>
+                {showMaskRules && (
+                  <div className="stack" style={{ gap: 6, maxHeight: 220, overflowY: 'auto', paddingRight: 2 }}>
+                    {maskRules.map((r) => (
+                      <div key={r.id} className="row gap center-v rule-row">
+                        <div className="grow small">
+                          <strong>{r.find}</strong> → <span className="muted">{r.replace || '[***]'}</span>
+                        </div>
+                        <button
+                          type="button"
+                          className="icon-btn small"
+                          onClick={() => removeMaskRule(r.id)}
+                          aria-label={t.common.delete}
+                        >
+                          ✕
+                        </button>
+                      </div>
+                    ))}
                   </div>
-                ))}
+                )}
               </div>
             )}
 
