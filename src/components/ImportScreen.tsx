@@ -241,6 +241,7 @@ export function ImportScreen() {
     }
   }
   const [showRules, setShowRules] = useState(false)
+  const [showQueue, setShowQueue] = useState(true)
   const [ruleDraft, setRuleDraft] = useState<{ txId: string; pattern: string; categoryId: string } | null>(null)
 
   const reviewRaw = useLiveQuery(() => db.transactions.where('status').equals('review').toArray(), [])
@@ -408,37 +409,38 @@ export function ImportScreen() {
         )}
       </section>
 
-      <section className="stack">
-        <div className="row gap center-v" style={{ flexWrap: 'wrap', rowGap: 8 }}>
-          <h3 className="grow" style={{ marginBottom: 0, whiteSpace: 'nowrap' }}>
-            {t.import.queueTitle(queue.length)}
-          </h3>
-          {queue.length > 0 && (
-            <div className="row gap" style={{ flexWrap: 'wrap' }}>
-              <button
-                className="btn small danger"
-                onClick={async () => {
-                  if (!window.confirm(t.import.clearQueueConfirm(queue.length))) return
-                  await db.transactions.where('status').equals('review').delete()
-                  toast(t.import.queueCleared)
-                }}
-              >
-                {t.import.clearQueue}
+      {queue.length > 0 && (
+      <section className="stack" style={{ gap: 8 }}>
+        <div className="row gap center-v" style={{ flexWrap: 'wrap', rowGap: 6 }}>
+          <button
+            type="button"
+            className="day-header grow"
+            onClick={() => setShowQueue((s) => !s)}
+            style={{ width: 'auto', padding: 0, fontSize: 13, fontWeight: 600, whiteSpace: 'nowrap', justifyContent: 'flex-start', gap: 6 }}
+          >
+            <span>{t.import.queueTitle(queue.length)}</span>
+            <span className="muted" style={{ fontSize: 11 }}>{showQueue ? '▾' : '▸'}</span>
+          </button>
+          <div className="row gap" style={{ flexWrap: 'wrap' }}>
+            <button
+              className="btn small danger"
+              onClick={async () => {
+                if (!window.confirm(t.import.clearQueueConfirm(queue.length))) return
+                await db.transactions.where('status').equals('review').delete()
+                toast(t.import.queueCleared)
+              }}
+            >
+              {t.import.clearQueue}
+            </button>
+            {readyItems.length > 0 && (
+              <button className="btn small primary" onClick={approveAllReady}>
+                {t.import.approveMatched(readyItems.length)}
               </button>
-              {readyItems.length > 0 && (
-                <button className="btn small primary" onClick={approveAllReady}>
-                  {t.import.approveMatched(readyItems.length)}
-                </button>
-              )}
-            </div>
-          )}
+            )}
+          </div>
         </div>
 
-        {reviewRaw !== undefined && queue.length === 0 && (
-          <p className="empty">{t.import.emptyQueue}</p>
-        )}
-
-        {queue.map((tx) => {
+        {showQueue && queue.map((tx) => {
           const isIgnore = tx.suggestedAction === 'ignore'
           const noRule = !tx.categoryId && !isIgnore
           const draftOpen = ruleDraft?.txId === tx.id
@@ -533,6 +535,7 @@ export function ImportScreen() {
           )
         })}
       </section>
+      )}
 
       <section className="card">
         <button className="day-header" onClick={() => setShowRules((s) => !s)} style={{ width: '100%' }}>
