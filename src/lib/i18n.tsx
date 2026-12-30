@@ -21,7 +21,7 @@ function pluralForm(n: number, one: string, few: string, many: string): string {
 const pl = {
   appTitle: 'Wydatki domowe',
   tabs: {
-    add: 'Dodaj',
+    add: 'Wydatki',
     list: 'Transakcje',
     import: 'Import',
     shared: 'Wspólne',
@@ -228,7 +228,7 @@ type Translations = typeof pl
 const uk: Translations = {
   appTitle: 'Домашні витрати',
   tabs: {
-    add: 'Додати',
+    add: 'Витрати',
     list: 'Транзакції',
     import: 'Імпорт',
     shared: 'Спільні',
@@ -433,7 +433,7 @@ const uk: Translations = {
 const en: Translations = {
   appTitle: 'Home Expenses',
   tabs: {
-    add: 'Add',
+    add: 'Expenses',
     list: 'Transactions',
     import: 'Import',
     shared: 'Shared',

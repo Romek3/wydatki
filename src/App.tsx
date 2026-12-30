@@ -6,14 +6,13 @@ import { BudgetScreen } from './components/BudgetScreen'
 import { SettingsScreen } from './components/SettingsScreen'
 import { SharedScreen } from './components/SharedScreen'
 import { ToastProvider } from './components/Toast'
-import { TransactionsScreen } from './components/TransactionsScreen'
 import { db, ensureDefaults } from './db'
 import { LanguageProvider, useI18n } from './lib/i18n'
 import { processDueRecurring } from './lib/recurring'
 import { syncAvailable, useSyncState } from './lib/sync'
 
 interface TabDef {
-  id: 'add' | 'list' | 'budget' | 'shared' | 'settings'
+  id: 'add' | 'budget' | 'shared' | 'settings'
   color: string
   icon: ReactNode
 }
@@ -26,18 +25,6 @@ const TABS: TabDef[] = [
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
         <circle cx="12" cy="12" r="9" />
         <path d="M12 8v8M8 12h8" />
-      </svg>
-    ),
-  },
-  {
-    id: 'list',
-    color: '#4b8df8',
-    icon: (
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M8 6h13M8 12h13M8 18h13" />
-        <circle cx="4" cy="6" r="1" fill="currentColor" />
-        <circle cx="4" cy="12" r="1" fill="currentColor" />
-        <circle cx="4" cy="18" r="1" fill="currentColor" />
       </svg>
     ),
   },
@@ -187,7 +174,6 @@ function AppContent() {
     <ToastProvider>
       <main className="app">
         {tab === 'add' && <AddScreen />}
-        {tab === 'list' && <TransactionsScreen />}
         {tab === 'budget' && <BudgetScreen />}
         {tab === 'shared' && <SharedScreen />}
         {tab === 'settings' && <SettingsScreen />}

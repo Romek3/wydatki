@@ -8,11 +8,12 @@ import { useI18n } from '../lib/i18n'
 import { useToast } from './Toast'
 import { TransactionEditor } from './TransactionEditor'
 import { TransactionRow } from './TransactionRow'
+import { TransactionsScreen } from './TransactionsScreen'
 import { CatIcon, Sheet } from './ui'
 
 export function AddScreen() {
   const toast = useToast()
-  const { t } = useI18n()
+  const { lang, t } = useI18n()
   const { tree, path, byId: catById } = useCategories()
   const { active: accounts, byId: accById, balances, defaultAccount } = useAccounts()
   const [kind, setKind] = useState<Kind>('expense')
@@ -26,6 +27,7 @@ export function AddScreen() {
   const [accountsOpen, setAccountsOpen] = useState(false)
   const [shake, setShake] = useState(false)
   const [editing, setEditing] = useState<Transaction | null>(null)
+  const [showHistory, setShowHistory] = useState(false)
   const amountRef = useRef<HTMLInputElement>(null)
 
   const selectedAcc = (accountId ? accById.get(accountId) : undefined) ?? defaultAccount
@@ -37,8 +39,8 @@ export function AddScreen() {
   const amount = parseAmount(amountStr)
   const today = todayISO()
   const recent = useLiveQuery(
-    () => db.transactions.orderBy('createdAt').reverse().filter((t) => t.status === 'ok').limit(5).toArray(),
-    [],
+    () => db.transactions.orderBy('createdAt').reverse().filter((t) => t.status === 'ok' && t.kind === kind).limit(5).toArray(),
+    [kind],
   ) ?? []
   const todayExpenses = useLiveQuery(
     () => db.transactions.where('date').equals(today).filter((t) => t.status === 'ok' && t.kind === 'expense').toArray(),
@@ -181,6 +183,30 @@ export function AddScreen() {
   }
 
   const onTile = (node: CategoryNode) => (node.children.length > 0 ? setOpenGroup(node) : save(node))
+
+  const recentTitle =
+    kind === 'income'
+      ? lang === 'uk'
+        ? 'Останні доходи'
+        : lang === 'pl'
+          ? 'Ostatnie przychody'
+          : 'Recent income'
+      : kind === 'transfer'
+        ? lang === 'uk'
+          ? 'Останні перекази'
+          : lang === 'pl'
+            ? 'Ostatnie przelewy'
+            : 'Recent transfers'
+        : lang === 'uk'
+          ? 'Останні витрати'
+          : lang === 'pl'
+            ? 'Ostatnie wydatki'
+            : 'Recent expenses'
+  const historyLabel = lang === 'uk' ? 'Історія' : lang === 'pl' ? 'Historia' : 'History'
+
+  if (showHistory) {
+    return <TransactionsScreen initialKind={kind} onBack={() => setShowHistory(false)} />
+  }
 
   return (
     <div className="screen add-screen">
@@ -373,14 +399,20 @@ export function AddScreen() {
             ))}
       </div>
 
-      {recent.length > 0 && (
-        <section className="card">
-          <h3>{t.add.recent}</h3>
-          {recent.map((tx) => (
-            <TransactionRow key={tx.id} tx={tx} showDate onClick={() => setEditing(tx)} />
-          ))}
-        </section>
-      )}
+      <section className="card">
+        <h3>{recentTitle}</h3>
+        {recent.map((tx) => (
+          <TransactionRow key={tx.id} tx={tx} showDate onClick={() => setEditing(tx)} />
+        ))}
+        <button
+          type="button"
+          className="btn"
+          style={{ width: '100%', marginTop: recent.length > 0 ? 10 : 0 }}
+          onClick={() => setShowHistory(true)}
+        >
+          {historyLabel} ›
+        </button>
+      </section>
 
       {openGroup && (
         <Sheet title={`${openGroup.icon} ${openGroup.name}`} onClose={() => setOpenGroup(null)}>

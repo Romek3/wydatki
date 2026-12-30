@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { db, type Currency, type Kind, type Transaction } from '../db'
 import { useAccounts } from '../lib/accounts'
 import { useCategories } from '../lib/categories'
@@ -11,7 +11,7 @@ import { TransactionEditor } from './TransactionEditor'
 import { TransactionRow } from './TransactionRow'
 import { MonthSwitcher } from './ui'
 
-export function TransactionsScreen() {
+export function TransactionsScreen({ initialKind = 'all', onBack }: { initialKind?: 'all' | Kind; onBack?: () => void } = {}) {
   const toast = useToast()
   const { lang, t } = useI18n()
   const { path, byId: catById, list: catList } = useCategories()
@@ -19,7 +19,7 @@ export function TransactionsScreen() {
   const [month, setMonth] = useState(currentMonth())
   const [query, setQuery] = useState('')
   const [showFilters, setShowFilters] = useState(false)
-  const [kindFilter, setKindFilter] = useState<'all' | Kind>('all')
+  const [kindFilter, setKindFilter] = useState<'all' | Kind>(initialKind)
   const [accFilter, setAccFilter] = useState('all')
   const [catFilter, setCatFilter] = useState('all')
   const [curFilter, setCurFilter] = useState<'all' | Currency>('all')
@@ -144,8 +144,45 @@ export function TransactionsScreen() {
             transfer: 'Transfers',
           }
 
+  const backSwipe = useRef<{ x: number; y: number } | null>(null)
+  const onTouchStart = (e: React.TouchEvent) => {
+    if (!onBack) return
+    const pt = e.touches[0]
+    const target = e.target as HTMLElement | null
+    if (!pt || target?.closest('input, select, textarea, .swipe-wrap, .swipe-tx-wrap, .month-switcher')) {
+      backSwipe.current = null
+      return
+    }
+    backSwipe.current = { x: pt.clientX, y: pt.clientY }
+  }
+  const onTouchEnd = (e: React.TouchEvent) => {
+    const start = backSwipe.current
+    backSwipe.current = null
+    if (!start || !onBack) return
+    const pt = e.changedTouches[0]
+    if (!pt) return
+    const dx = pt.clientX - start.x
+    const dy = Math.abs(pt.clientY - start.y)
+    if (dx >= 55 && dx > dy * 1.25) onBack()
+  }
+
   return (
-    <div className="screen">
+    <div
+      className="screen"
+      style={onBack ? { minHeight: 'calc(100dvh - 140px)' } : undefined}
+      onTouchStart={onTouchStart}
+      onTouchEnd={onTouchEnd}
+      onTouchCancel={() => {
+        backSwipe.current = null
+      }}
+    >
+      {onBack && (
+        <div className="sub-header">
+          <button className="back-btn" onClick={onBack}>
+            ‹ {t.tabs.add}
+          </button>
+        </div>
+      )}
       <MonthSwitcher month={month} onChange={setMonth} />
       <div className="row gap center-v" style={{ marginBottom: 8 }}>
         <input
